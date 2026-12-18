@@ -1,0 +1,98 @@
+# 2. Architecture
+
+## Overview
+
+A single-module Android app. The **spreadsheet is the source of truth**; the app keeps a **local copy** (Room) that the UI reads and writes, and a **queue of pending changes** (outbox) that a background worker uploads in order. Everything works offline.
+
+```mermaid
+flowchart LR
+    subgraph Phone["Android app"]
+        UI["UI<br/>Jetpack Compose + ViewModels"]
+        Domain["Domain<br/>pure Kotlin: rules engine, months,<br/>statement parsers, budget math"]
+        Local[("Local copy<br/>Room")]
+        Outbox[("Outbox<br/>pending changes")]
+        Sync["Sync worker<br/>WorkManager"]
+        Pdf["PDF text extraction<br/>PdfBox-Android"]
+        Auth["Google sign-in<br/>+ authorization"]
+    end
+    subgraph Google["User's Google account"]
+        Drive["Drive API<br/>(drive.file)"]
+        Sheets["Sheets API"]
+        Sheet[("Organizada - Finanzas")]
+    end
+    UI --> Domain
+    UI --> Local
+    Domain --> Local
+    Local --> Outbox
+    Outbox --> Sync
+    Pdf --> Domain
+    Sync --> Sheets --> Sheet
+    Sync --> Drive --> Sheet
+    Auth --> Sync
+```
+
+## Layers
+
+| Layer | Responsibility | Depends on |
+|---|---|---|
+| `ui` | Screens (Month, Movements, Entry, To review, More, Import), navigation, ViewModels | `domain`, `data` |
+| `domain` | Business rules with no Android dependency: merchant normalization and rule matching, imputed month, statement parsing from extracted text, totals checks, budget and result math, pending-statement logic | nothing |
+| `data` | Room database and DAOs, outbox, repositories, Sheets/Drive gateway, spreadsheet layout and bootstrap, PDF text extraction | `domain` |
+| `sync` | WorkManager worker: push outbox, then pull | `data` |
+
+`domain` is pure Kotlin so most rules are tested with fast JVM unit tests. Statement parsers receive the PDF already extracted as positioned text (words with their x coordinate), so they are tested without real PDFs.
+
+Dependencies are wired by hand in an application-level container: the app is small and does not need a DI framework.
+
+## Main flows
+
+### Write (entry, edit, delete, import)
+
+```mermaid
+sequenceDiagram
+    participant UI
+    participant Repo as Repository
+    participant DB as Room
+    participant W as Sync worker
+    participant S as Spreadsheet
+    UI->>Repo: save movement
+    Repo->>DB: one transaction: upsert row + enqueue change
+    DB-->>UI: list and totals update at once
+    Repo->>W: request sync (unique work)
+    W->>S: when online: apply queued changes in order, by ID
+    W->>DB: mark changes as done
+```
+
+### Read (app open, after a push, "Sync now")
+The worker reads every tab of the spreadsheet, validates each row and merges it into the local copy (rule Y4). Volume is small (around a hundred movements a month), so a full read is simpler and safer than incremental reads.
+
+### Statement import
+PDF → text extraction (on the phone) → format detection → parser → totals check → rule matching → preview → on confirmation, one local transaction with all lines plus the outbox entries. The PDF itself is never stored or uploaded.
+
+## Spreadsheet bootstrap
+On first sign-in the app looks for its spreadsheet by a hidden marker (Drive `appProperties`); if none exists it creates the folder, the spreadsheet, the tabs, formulas, formats, warning-only protections and the default data. See [ADR-0003](adr/0003-drive-file-scope-and-spreadsheet-discovery.md).
+
+## Build variants
+
+| Variant | App id | Name | Drive folder |
+|---|---|---|---|
+| `debug` | `com.ladelpueblo.organizada.dev` | Organizada Dev | `Organizada (dev)` |
+| `release` | `com.ladelpueblo.organizada` | Organizada | `Organizada` |
+
+Both can be installed side by side; the development variant never touches the real spreadsheet.
+
+## Technology
+
+| Concern | Choice | Docs |
+|---|---|---|
+| Language | Kotlin | https://kotlinlang.org/docs/home.html |
+| UI | Jetpack Compose, Material 3 | https://developer.android.com/develop/ui/compose |
+| Local storage | Room | https://developer.android.com/training/data-storage/room |
+| Background sync | WorkManager | https://developer.android.com/develop/background-work/background-tasks/persistent |
+| Sign-in | Credential Manager + Sign in with Google | https://developer.android.com/identity/sign-in/credential-manager-siwg |
+| Authorization for Drive/Sheets | Google Identity `AuthorizationClient` | https://developer.android.com/identity/authorization |
+| Spreadsheet | Google Sheets API v4 | https://developers.google.com/sheets/api/guides/concepts |
+| Files | Google Drive API v3 | https://developers.google.com/drive/api/guides/about-sdk |
+| PDF text | PdfBox-Android | https://github.com/TomRoush/PdfBox-Android |
+
+Exact libraries and versions are fixed when they are introduced, following the supply-chain rules in [06-quality-and-workflow.md](06-quality-and-workflow.md).

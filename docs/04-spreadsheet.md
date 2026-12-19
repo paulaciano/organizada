@@ -10,7 +10,7 @@ Organizada has no server API: its external interface is the user's spreadsheet. 
 
 ## General principle
 
-The app writes the data; the spreadsheet computes totals with formulas so it can be read without the app. Data tabs have a header row, are protected in warning-only mode (A4) and have one row per record. Rows are located by their key column, never by position (Y3). Columns with a fixed set of values (Categoría, Clase, Tipo, Moneda, Medio de pago, Origen, Estado) have drop-down lists, so hand edits stay valid.
+The app writes the data; the spreadsheet computes totals with formulas so it can be read without the app. Data tabs have a header row, are protected in warning-only mode, except Reglas (A4), and have one row per record. Rows are located by their key column, never by position (Y3). Columns with a fixed set of values (Categoría, Clase, Tipo, Moneda, Medio de pago, Origen, Estado) have drop-down lists, so hand edits stay valid.
 
 ## Tabs
 
@@ -76,7 +76,7 @@ Columns: ID · Tarjeta · Cierre · Vencimiento · Próximo cierre · Próximo v
 ### Presupuesto (for reading)
 - **Rows:** categories grouped as in Categorías, with a subtotal per group, a "Sin categoría" row (B4), and at the end the month result (B5) with its note.
 - **Columns:** a Budget/Real pair per month (B1).
-- **Budget:** editable cell highlighted in yellow; by default a formula that repeats the previous month (B2).
+- **Budget:** editable cell highlighted in yellow, with no edit warning (A4); by default a formula that repeats the previous month (B2).
 - **Real:** `SUMIFS` over Movimientos by category, imputed month and currency ARS (B4).
 - **"Gastos en dólares" block:** Real per category and month in USD, no Budget, not added to the ARS totals (B6).
 

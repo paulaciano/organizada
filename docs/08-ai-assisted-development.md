@@ -12,7 +12,7 @@ Organizada is built with an AI coding assistant (Claude Code) working under the 
 1. **Assumptions review.** Before writing code, the assistant lists what the docs leave open and proposes an answer for each; the owner decides.
 2. **Plan.** Small pull requests, one per feature, in dependency order.
 3. **Implementation with tests.** Each business rule has a test named after its ID; each fixed bug has a test that reproduces it.
-4. **Verification.** Full build, no skipped tests, green CI; manual test on a phone when it matters.
+4. **Verification.** Full build, no skipped tests, green CI.
 5. **Docs follow code.** If they disagree, one of them is fixed in the same pull request.
 6. **Review and merge** by the owner, then the next pull request.
 

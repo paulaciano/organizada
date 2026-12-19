@@ -1,0 +1,178 @@
+# 3. Domain model
+
+Business rules are numbered by area so tests can reference them (for example `M7_cardStatementLinesGoToDueMonth`).
+
+| Prefix | Area |
+|---|---|
+| M | Movements |
+| R | Rules (merchant → category) |
+| S | Statements (PDF import) |
+| P | Pending-statement notice |
+| B | Budget and month view |
+| Y | Sync |
+| A | Account and spreadsheet |
+
+## Entities
+
+```mermaid
+erDiagram
+    CATEGORY ||--o{ MOVEMENT : classifies
+    CATEGORY ||--o{ RULE : suggests
+    PAYMENT_METHOD ||--o{ MOVEMENT : "paid with"
+    PAYMENT_METHOD ||--o{ STATEMENT : "has"
+    STATEMENT ||--o{ MOVEMENT : "contains"
+    CATEGORY ||--o{ BUDGET : "planned for"
+
+    MOVEMENT {
+        string id
+        date date
+        month month
+        enum type
+        string category
+        enum class
+        string detail
+        string merchant
+        decimal amount
+        enum currency
+        string paymentMethod
+        string installment
+        enum origin
+        enum status
+        string statementId
+        string importKey
+        datetime created
+        datetime modified
+    }
+    CATEGORY {
+        string name
+        enum group
+        int order
+        bool active
+    }
+    RULE {
+        string pattern
+        string category
+        enum class
+        string usualDetail
+        int timesUsed
+        date lastUsed
+    }
+    PAYMENT_METHOD {
+        string name
+        enum kind
+        enum statementFormat
+        bool active
+    }
+    STATEMENT {
+        string id
+        string card
+        date closing
+        date due
+        date nextClosing
+        date nextDue
+        decimal totalArs
+        decimal totalUsd
+        int lineCount
+        datetime importedAt
+        string fileName
+    }
+    BUDGET {
+        string category
+        month month
+        decimal amount
+    }
+```
+
+Enumerations:
+
+- **Type:** Gasto (expense) · Ingreso (income) · Ahorro (savings).
+- **Class:** Fijo (fixed) · Variable · Puntual (one-off) · Cuota (installment).
+- **Category group:** Ingresos · Ahorro · Fijos · Variables.
+- **Currency:** ARS · USD.
+- **Origin:** Manual · Resumen (statement).
+- **Status:** OK · A revisar (to review).
+- **Payment method kind:** Efectivo · Transferencia · QR · Débito · Billetera · Crédito.
+- **Statement format** (credit only): BBVA · Mercado Pago.
+
+## M — Movements
+
+- **M1.** Every movement has an ID that is unique and never changes (a random UUID).
+- **M2.** The type comes from the category's group: Ingresos → Ingreso, Ahorro → Ahorro, Fijos and Variables → Gasto.
+- **M3.** The class is independent of the group: an expense in a "Fijos" category can be Puntual, and the other way round.
+- **M4.** Amounts are positive in their natural direction (an expense goes out, income comes in, savings are set aside). A negative amount is a refund or reversal of that type.
+- **M5.** USD amounts stay in USD. They are never converted and never added to ARS totals.
+- **M6.** A manual movement is imputed to the month of its date.
+- **M7.** A movement from a card statement is imputed to the month of the statement's **due date** (when it is paid), whatever its purchase date. Example: a statement that closes on 23 December and is due on 4 January goes to January, including the installment of a September purchase it contains. The movement keeps its real purchase date.
+- **M8.** Status is OK or A revisar. Statement lines with no category and rows with invalid values (see Y6) are A revisar.
+- **M9.** Categories are never deleted, only deactivated. Inactive categories are not offered for new movements; existing movements keep them.
+- **M10.** The entry form does not offer credit cards as payment method: everything paid by credit card comes in only through its statement.
+- **M11.** Deleting a movement asks for confirmation.
+- **M12.** Changing a movement's category or class asks: "only this movement, or also the rule?". "Only this" changes neither the rule nor any other movement. If the merchant has no rule, the option is to create one.
+- **M13.** A movement can be split into several (same date, merchant, payment method, origin and statement; the parts must add up to the original amount).
+
+## R — Rules
+
+- **R1. Normalization.** Merchants and rule patterns are compared after normalizing both: lower case, no accents, payment-processor prefixes removed (`MERPAGO*`, `DLO*`, `GOOGLE *`, `CP*` and similar `XXX*` prefixes), embedded USD amounts removed (`USD 19,34`), installment markers removed (`C.03/03`, `11/2`), tokens without letters removed, runs of four or more digits removed, spaces collapsed. Examples: `MERPAGO*LIBRERIA` → `libreria`; `GOOGLE *Claude by Anth USD 19,34` → `claude by anth`; `SUPER CENTRO 387` → `super centro`.
+- **R2. Whole words.** A rule applies when its normalized pattern appears in the normalized merchant as a sequence of whole words: `mate` applies to `merpago*mate` but not to `mateo`.
+- **R3. Most specific wins.** If several rules apply, the one with more words wins; on a tie, the longer one. Example: `juan perez garcia` wins over `perez`.
+- **R4.** A rule with an empty category sends the movement to A revisar, with the rule's usual detail as suggested detail.
+- **R5.** With no applicable rule, a statement line goes to A revisar with no category.
+- **R6.** Each time a rule is applied to a saved movement, its "times used" increases and "last used" is set to today. Previews do not count.
+- **R7.** After saving a manual movement whose merchant had no rule, the app asks "¿Guardo la regla para la próxima?" (yes by default) with the chosen category and class.
+- **R8.** Rules live in the Reglas tab. A new spreadsheet has the tab ready (headers, drop-down lists for Categoría and Clase) and no rules. Rules can be added or edited in the tab by hand or in the app; a rule typed by hand with an unknown category or class is shown in More → Rules as needing a fix and is not applied.
+- **R9.** Patterns are unique after normalization (R1): saving a rule whose pattern already exists updates that rule.
+
+## S — Statements
+
+- **S1.** A statement is identified by card + closing date. Importing one that already exists asks "Ya importaste este resumen. ¿Lo reemplazo?".
+- **S2.** Each statement line has an import key: card + closing date + coupon or operation number + purchase date + amount, plus a sequence number when two lines share all of that.
+- **S3.** Replacing a statement keeps, for every line whose import key matches, the category, class, detail and status the user had; lines no longer present are removed; new lines are added. Movements split by the user (M13) keep their split.
+- **S4. Totals check.** The sum of the purchase lines of each block must match the statement's block total, in ARS and in USD; and previous balance + purchases + taxes + payments and adjustments must equal the current balance. If anything does not match, the preview shows the difference and nothing is saved unless the user chooses "Importar igual".
+- **S5.** Payments of the previous statement are ignored (BBVA: `SU PAGO EN PESOS`, `SU PAGO EN USD`; Mercado Pago: "Composición del saldo del periodo anterior" and "Pagos anticipados").
+- **S6.** Lines in the taxes and charges section go to category "Impuestos y comisiones", class Variable, status OK, with the line text as merchant.
+- **S7.** The BBVA credit `CR.RG 5617 …` goes to "Impuestos y comisiones" with a negative amount.
+- **S8.** Any other payment or adjustment line (for example a Mercado Pago refund) is imported with the statement's sign and status A revisar; if a rule matches its merchant, its category is suggested.
+- **S9.** A line in an unknown section goes to A revisar.
+- **S10.** An installment marker (`C.03/03` in BBVA, `3 de 3` in Mercado Pago) becomes installment "3 de 3" and class Cuota, overriding the rule's class.
+- **S11.** A line in the USD column, or whose description contains `USD n,nn`, is a USD movement with that amount.
+- **S12.** The merchant is the description without the installment marker and without the `USD …` text.
+- **S13.** Numbers are in Argentine format (`1.234,56`). BBVA dates are `dd-Mmm-yy` with Spanish month abbreviations; Mercado Pago dates have no year (`26/nov`, closing "5 de diciembre"): the closing year is the one that puts the closing date closest to (and not after) the import date, and a line whose month is after the closing month belongs to the previous year.
+- **S14.** The card type in the PDF (for example "Mastercard Black", "Visa Signature", Mercado Pago "Tarjeta de crédito") preselects the matching payment method with that statement format; the user can change it.
+- **S15.** Card and account numbers, addresses and tax IDs present in the PDF are never stored or logged. Only the file name is recorded.
+- **S16.** Every movement of a statement gets payment method = the card, origin Resumen, and the statement's ID.
+
+## P — Pending-statement notice
+
+- **P1.** Each imported statement records the card's next closing and next due dates.
+- **P2.** A card is pending when today is after its next closing date and the statement with that closing has not been imported. The Month view shows "Falta el resumen de la Mastercard (cerró el 23/12)".
+- **P3.** A month is incomplete while any active credit card has a pending statement whose due date falls in that month. The Month view then warns that its Real is not complete yet.
+- **P4.** Before a card's first statement nothing is estimated; the Month view shows "Todavía no importaste resúmenes de la Visa".
+
+## B — Budget and month view
+
+- **B1.** The Presupuesto tab has a Budget/Real pair of columns per month, starting with the month the spreadsheet was created, for 12 months. When a movement falls in a month without columns, the columns for it (and any gap) are added.
+- **B2.** By default a month's Budget repeats the previous month's (a formula). A value typed by the user replaces it.
+- **B3.** From the Month view the Budget of a category can be changed for that month, optionally "aplicar también a los meses siguientes", which resets the following months to repeat it.
+- **B4.** Real = sum of the ARS movements of that category and imputed month, whatever their status. ARS movements with no category add up in a "Sin categoría" row.
+- **B5.** Month result = Ingresos − Gastos − Ahorro, with the note "Si da negativo, es lo que ese mes sale de tus ahorros o inversiones."
+- **B6.** USD movements are shown apart ("Gastos en dólares": Real per category and month, no Budget) and never added to ARS totals.
+- **B7.** The app shows the same numbers as the spreadsheet: both compute them with the same rules.
+
+## Y — Sync
+
+- **Y1.** Everything (entry, edit, delete, import, budget) works offline against the local copy.
+- **Y2.** Changes are uploaded automatically and in order when there is a connection. The app shows "Todo sincronizado" or how many changes are waiting.
+- **Y3.** Rows are always found by ID, never by row position: sorting, filtering or editing the spreadsheet by hand never makes the app change the wrong row.
+- **Y4.** Conflicts: if a row has a local change still waiting to be uploaded, the local change wins; otherwise the spreadsheet wins.
+- **Y5.** A row added by hand in the spreadsheet without an ID gets one from the app.
+- **Y6.** A row with an invalid value (unknown category, unparseable amount or date, unknown payment method) is shown in A revisar with the reason, instead of failing.
+- **Y7.** The app reads the spreadsheet when it opens, after uploading changes, and on "Sincronizar ahora".
+- **Y8.** Signing out deletes all local data. If changes are still waiting to be uploaded, the app warns and asks for confirmation first.
+
+## A — Account and spreadsheet
+
+- **A1.** The first sign-in creates the `Organizada` folder and the `Organizada - Finanzas` spreadsheet with all tabs, the default categories and payment methods, and no rules.
+- **A2.** The app finds its existing spreadsheet by a hidden marker, even if it was renamed or moved, and never creates a second one. A spreadsheet in the trash counts as not found.
+- **A3.** The development variant uses its own folder and spreadsheet (`Organizada (dev)`); test data is pasted into it by hand.
+- **A4.** The tabs written by the app warn when edited by hand, but allow it.
+- **A5.** The spreadsheet uses Argentine formats (`$ 1.234`, `dd/mm/aaaa`) and the Argentina time zone.

@@ -49,6 +49,9 @@ Each imported statement records the card's next closing date. Once it passes wit
 ### More ("Más")
 Import statement · Categories (add, rename, deactivate, reorder) · Rules (view, edit, delete) · Payment methods · Open the spreadsheet in Google Sheets · Account (connected e-mail, sign out) · Sync (pending changes, last sync, "Sync now").
 
+### Appearance
+The app has its own colors, plum with peach accents, and follows the phone's light or dark mode. Its icon is a ring divided into parts: the initial of the name, and the month's spending split by category.
+
 ## Out of scope
 
 - Reading e-mail, AI of any kind, investments, shared spreadsheets, iPhone, app stores.

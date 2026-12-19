@@ -7,7 +7,6 @@
 | JVM unit tests | Domain: normalization and rule matching (R), imputed month (M), statement parsers and totals checks (S), pending logic (P), budget math (B), conflict resolution (Y4) | CI and locally |
 | Robolectric tests | Room DAOs, outbox ordering, repositories, PDF text extraction on synthetic PDFs | CI and locally |
 | Gateway tests | Sheets/Drive gateway against a fake implementation of the same interface | CI and locally |
-| Manual tests | Real Google account, development spreadsheet, real phone | Before closing each phase |
 
 - Every business rule has at least one test whose name starts with its ID (for example `S4_rejectsWhenBlockTotalDoesNotMatch`).
 - Every fixed bug gets a test that reproduces it.
@@ -40,5 +39,5 @@ GitHub Actions on every pull request and on `main`:
 ## Release and installation
 
 - Release builds are signed locally with a key kept outside the repository.
-- Installation is by APK (USB, or a file sent to the user who installs it allowing "install unknown apps").
+- Installation is by APK: the user opens the file on the phone and allows "install unknown apps".
 - `versionName` follows the stage version ([07-roadmap.md](07-roadmap.md)); `versionCode` increases with every release.

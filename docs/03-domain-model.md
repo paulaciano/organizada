@@ -174,5 +174,8 @@ Enumerations:
 - **A1.** The first sign-in creates the `Organizada` folder and the `Organizada - Finanzas` spreadsheet with all tabs, the default categories and payment methods, and no rules.
 - **A2.** The app finds its existing spreadsheet by a hidden marker, even if it was renamed or moved, and never creates a second one. A spreadsheet in the trash counts as not found.
 - **A3.** The development variant uses its own folder and spreadsheet (`Organizada (dev)`); test data is pasted into it by hand.
-- **A4.** The tabs written by the app warn when edited by hand, but allow it.
+- **A4.** The spreadsheet warns before a hand edit, but allows it. There is no warning where the user is expected to write: the Reglas tab and the Budget cells of Presupuesto.
 - **A5.** The spreadsheet uses Argentine formats (`$ 1.234`, `dd/mm/aaaa`) and the Argentina time zone.
+- **A6.** If creating the spreadsheet is interrupted, trying again completes the same one instead of creating another.
+- **A7.** If the user does not grant access to Drive, the app explains why it needs it and offers to try again.
+- **A8.** The first sign-in needs a connection. Without one, the app says so and offers to try again.

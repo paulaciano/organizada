@@ -39,7 +39,7 @@ One row per movement. Key: `ID`.
 | Modificado | Date and time |
 
 ### Categorías
-Key: `Nombre`. Columns: Nombre · Grupo · Orden · Activa.
+Key: `Nombre`. Columns: Nombre · Grupo · Orden · Activa (Sí / No).
 
 Default categories, in this order:
 
@@ -54,7 +54,7 @@ Default categories, in this order:
 Key: `Patrón`. Columns: Patrón · Categoría · Clase · Qué suele ser · Veces usada · Última vez. Empty in a new spreadsheet, ready to be filled by hand or from the app (R8): Categoría and Clase have drop-down lists, and the header row carries a note explaining each column.
 
 ### Medios de pago
-Key: `Nombre`. Columns: Nombre · Tipo · Formato de resumen (credit only: BBVA / Mercado Pago) · Activo.
+Key: `Nombre`. Columns: Nombre · Tipo · Formato de resumen (credit only: BBVA / Mercado Pago) · Activo (Sí / No).
 
 Defaults:
 
@@ -78,7 +78,7 @@ Columns: ID · Tarjeta · Cierre · Vencimiento · Próximo cierre · Próximo v
 - **Columns:** a Budget/Real pair per month (B1).
 - **Budget:** editable cell highlighted in yellow, with no edit warning (A4); by default a formula that repeats the previous month (B2).
 - **Real:** `SUMIFS` over Movimientos by category, imputed month and currency ARS (B4).
-- **"Gastos en dólares" block:** Real per category and month in USD, no Budget, not added to the ARS totals (B6).
+- **"Gastos en dólares" block:** Real per expense category and month in USD, with a "Sin categoría" row and a total, no Budget, not added to the ARS totals (B6).
 
 The Budget values typed by the user are the only data the app reads from this tab; everything else is formulas the app creates and repairs if needed.
 

@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.AP
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.ladelpueblo.organizada.BuildConfig
 import com.ladelpueblo.organizada.data.google.AccountReader
 import com.ladelpueblo.organizada.data.google.Authorization
 import com.ladelpueblo.organizada.data.google.ConsentScreen
@@ -14,7 +15,14 @@ import com.ladelpueblo.organizada.data.google.DriveAccountReader
 import com.ladelpueblo.organizada.data.google.DriveAuthorizer
 import com.ladelpueblo.organizada.data.google.GoogleAccess
 import com.ladelpueblo.organizada.data.google.GoogleApiException
+import com.ladelpueblo.organizada.data.google.GoogleHttp
+import com.ladelpueblo.organizada.data.google.GoogleSpreadsheetGateway
+import com.ladelpueblo.organizada.data.spreadsheet.Spreadsheet
+import com.ladelpueblo.organizada.data.spreadsheet.SpreadsheetBootstrap
+import com.ladelpueblo.organizada.data.spreadsheet.Variant
+import com.ladelpueblo.organizada.data.spreadsheet.newSpreadsheetLayout
 import java.io.IOException
+import java.time.YearMonth
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -28,7 +36,12 @@ import kotlinx.coroutines.launch
 sealed interface SignInState {
     data object Loading : SignInState
     data class SignedOut(val problem: SignInProblem? = null) : SignInState
-    data class SignedIn(val email: String) : SignInState
+    data object CreatingSpreadsheet : SignInState
+    data class SignedIn(
+        val email: String,
+        val spreadsheet: Spreadsheet,
+        val problem: SignInProblem? = null,
+    ) : SignInState
 }
 
 enum class SignInProblem { ACCESS_NOT_GRANTED, NO_CONNECTION, UNEXPECTED }
@@ -36,6 +49,7 @@ enum class SignInProblem { ACCESS_NOT_GRANTED, NO_CONNECTION, UNEXPECTED }
 class SignInViewModel(
     private val access: GoogleAccess,
     private val accounts: AccountReader,
+    private val bootstrap: SpreadsheetBootstrap,
     private val logFailure: (Exception) -> Unit = {},
 ) : ViewModel() {
     private val _state = MutableStateFlow<SignInState>(SignInState.Loading)
@@ -48,10 +62,14 @@ class SignInViewModel(
     private var attempt: Job? = null
 
     init {
-        // Nobody asked for anything yet, so a failure here just leaves the welcome screen.
-        start(onProblem = { SignInState.SignedOut() }) {
+        var hasAccess = false
+        // Until access is confirmed nobody has asked for anything, so a failure just leaves the welcome screen.
+        start(onProblem = { SignInState.SignedOut(it.takeIf { hasAccess }) }) {
             when (val result = access.authorize()) {
-                is Authorization.Granted -> signedIn(result.token) { SignInState.SignedOut() }
+                is Authorization.Granted -> {
+                    hasAccess = true
+                    signedIn(result.token) { SignInState.SignedOut() }
+                }
                 else -> SignInState.SignedOut()
             }
         }
@@ -60,6 +78,14 @@ class SignInViewModel(
     fun signIn() = start { resolve(access.authorize()) }
 
     fun onConsentResult(result: Intent?) = start { resolve(access.finishConsent(result)) }
+
+    fun signOut() {
+        val current = _state.value as? SignInState.SignedIn ?: return
+        start(onProblem = { current.copy(problem = it) }) {
+            access.revoke(current.email)
+            SignInState.SignedOut()
+        }
+    }
 
     private suspend fun resolve(result: Authorization): SignInState = when (result) {
         is Authorization.Granted -> signedIn(result.token, ::resolve)
@@ -74,14 +100,20 @@ class SignInViewModel(
         token: String,
         onAccessLost: suspend (Authorization) -> SignInState,
     ): SignInState = try {
-        SignInState.SignedIn(accounts.email(token))
+        open(token)
     } catch (e: GoogleApiException) {
         if (!e.isTokenRejected) throw e
         access.discardToken(token)
         when (val renewed = access.authorize()) {
-            is Authorization.Granted -> SignInState.SignedIn(accounts.email(renewed.token))
+            is Authorization.Granted -> open(renewed.token)
             else -> onAccessLost(renewed)
         }
+    }
+
+    private suspend fun open(token: String): SignInState {
+        val email = accounts.email(token)
+        val spreadsheet = bootstrap.findOrCreate(token, onCreating = { _state.value = SignInState.CreatingSpreadsheet })
+        return SignInState.SignedIn(email, spreadsheet)
     }
 
     private fun start(
@@ -108,10 +140,15 @@ class SignInViewModel(
     companion object {
         val Factory = viewModelFactory {
             initializer {
+                val http = GoogleHttp()
+                val variant = if (BuildConfig.DEBUG) Variant.DEVELOPMENT else Variant.REAL
                 SignInViewModel(
                     access = DriveAuthorizer(checkNotNull(this[APPLICATION_KEY])),
-                    accounts = DriveAccountReader(),
-                    logFailure = { Log.w("SignIn", "Sign-in failed", it) },
+                    accounts = DriveAccountReader(http),
+                    bootstrap = SpreadsheetBootstrap(GoogleSpreadsheetGateway(http, variant)) {
+                        newSpreadsheetLayout(YearMonth.now())
+                    },
+                    logFailure = { if (BuildConfig.DEBUG) Log.w("SignIn", "Sign-in failed", it) },
                 )
             }
         }

@@ -34,6 +34,8 @@ data class DataTab(
     val columns: List<Column>,
     val rows: List<List<CellValue>> = emptyList(),
     val warnsOnEdit: Boolean = true,
+    /** Rows the tab starts with, header included. */
+    val capacity: Int = 1_000,
 ) {
     /** An absolute reference to a whole column, for example `Movimientos!$I:$I`. */
     fun columnReference(column: String): String {
@@ -76,6 +78,7 @@ val movementsTab = DataTab(
         Column("Creado", ColumnFormat.DATE_TIME),
         Column("Modificado", ColumnFormat.DATE_TIME),
     ),
+    capacity = 5_000,
 )
 
 val rulesTab = DataTab(

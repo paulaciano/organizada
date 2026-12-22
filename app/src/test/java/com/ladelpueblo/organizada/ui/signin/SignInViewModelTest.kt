@@ -6,12 +6,19 @@ import com.ladelpueblo.organizada.data.google.Authorization
 import com.ladelpueblo.organizada.data.google.ConsentScreen
 import com.ladelpueblo.organizada.data.google.GoogleAccess
 import com.ladelpueblo.organizada.data.google.GoogleApiException
+import com.ladelpueblo.organizada.data.spreadsheet.Spreadsheet
+import com.ladelpueblo.organizada.data.spreadsheet.SpreadsheetBootstrap
+import com.ladelpueblo.organizada.data.spreadsheet.SpreadsheetGateway
+import com.ladelpueblo.organizada.data.spreadsheet.SpreadsheetLayout
+import com.ladelpueblo.organizada.data.spreadsheet.newSpreadsheetLayout
 import com.ladelpueblo.organizada.ui.signin.SignInProblem.ACCESS_NOT_GRANTED
 import com.ladelpueblo.organizada.ui.signin.SignInProblem.NO_CONNECTION
 import com.ladelpueblo.organizada.ui.signin.SignInProblem.UNEXPECTED
 import com.ladelpueblo.organizada.ui.signin.SignInState.SignedIn
 import com.ladelpueblo.organizada.ui.signin.SignInState.SignedOut
 import java.io.IOException
+import java.time.YearMonth
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -26,6 +33,7 @@ import org.junit.Before
 import org.junit.Test
 
 private const val EMAIL = "persona@example.com"
+private val SPREADSHEET = Spreadsheet("planilla")
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SignInViewModelTest {
@@ -40,7 +48,7 @@ class SignInViewModelTest {
     @Test
     fun opening_withAccessAlreadyGranted_goesStraightIn() {
         google.authorize = { Authorization.Granted("token") }
-        assertEquals(SignedIn(EMAIL), viewModel().state.value)
+        assertEquals(SignedIn(EMAIL, SPREADSHEET), viewModel().state.value)
     }
 
     @Test
@@ -62,7 +70,7 @@ class SignInViewModelTest {
 
         google.consent = { Authorization.Granted("token") }
         viewModel.onConsentResult(null)
-        assertEquals(SignedIn(EMAIL), viewModel.state.value)
+        assertEquals(SignedIn(EMAIL, SPREADSHEET), viewModel.state.value)
     }
 
     @Test
@@ -74,7 +82,7 @@ class SignInViewModelTest {
 
         google.authorize = { Authorization.Granted("token") }
         viewModel.signIn()
-        assertEquals(SignedIn(EMAIL), viewModel.state.value)
+        assertEquals(SignedIn(EMAIL, SPREADSHEET), viewModel.state.value)
     }
 
     @Test
@@ -87,14 +95,14 @@ class SignInViewModelTest {
 
         google.email = { EMAIL }
         viewModel.signIn()
-        assertEquals(SignedIn(EMAIL), viewModel.state.value)
+        assertEquals(SignedIn(EMAIL, SPREADSHEET), viewModel.state.value)
     }
 
     @Test
     fun rejectedToken_isDiscardedAndRequestedAgain() {
         google.authorize = { Authorization.Granted(if ("old" in google.discarded) "new" else "old") }
         google.email = { token -> if (token == "old") throw GoogleApiException(401) else EMAIL }
-        assertEquals(SignedIn(EMAIL), viewModel().state.value)
+        assertEquals(SignedIn(EMAIL, SPREADSHEET), viewModel().state.value)
         assertEquals(listOf("old"), google.discarded)
     }
 
@@ -119,18 +127,72 @@ class SignInViewModelTest {
         assertSame(google.screen, viewModel.consentScreens.first())
     }
 
-    private fun viewModel() = SignInViewModel(google, google)
+    @Test
+    fun signingIn_withoutSpreadsheet_showsItIsBeingCreated() = runTest {
+        google.authorize = { Authorization.Granted("token") }
+        google.existing = null
+        val fillStarted = CompletableDeferred<Unit>()
+        google.beforeFill = { fillStarted.await() }
+        val viewModel = viewModel()
+        assertEquals(SignInState.CreatingSpreadsheet, viewModel.state.value)
+
+        fillStarted.complete(Unit)
+        assertEquals(SignedIn(EMAIL, SPREADSHEET), viewModel.state.value)
+    }
+
+    @Test
+    fun opening_withAccessButFailing_saysSo() {
+        google.authorize = { Authorization.Granted("token") }
+        google.email = { throw IOException() }
+        assertEquals(SignedOut(NO_CONNECTION), viewModel().state.value)
+    }
+
+    @Test
+    fun signOut_revokesAccess() {
+        google.authorize = { Authorization.Granted("token") }
+        val viewModel = viewModel()
+        viewModel.signOut()
+        assertEquals(SignedOut(), viewModel.state.value)
+        assertEquals(listOf(EMAIL), google.revoked)
+    }
+
+    @Test
+    fun signOut_failing_keepsTheSessionAndSaysSo() {
+        google.authorize = { Authorization.Granted("token") }
+        google.onRevoke = { throw IOException() }
+        val viewModel = viewModel()
+        viewModel.signOut()
+        assertEquals(SignedIn(EMAIL, SPREADSHEET, NO_CONNECTION), viewModel.state.value)
+    }
+
+    private fun viewModel() = SignInViewModel(
+        google,
+        google,
+        SpreadsheetBootstrap(google) { newSpreadsheetLayout(YearMonth.of(2027, 1)) },
+    )
 }
 
-private class FakeGoogle : GoogleAccess, AccountReader {
+private class FakeGoogle : GoogleAccess, AccountReader, SpreadsheetGateway {
     val screen = object : ConsentScreen {}
     val discarded = mutableListOf<String>()
     var authorize: () -> Authorization = { Authorization.ConsentNeeded(screen) }
     var consent: () -> Authorization = { Authorization.Denied }
+    val revoked = mutableListOf<String>()
+    var onRevoke: () -> Unit = {}
+    var existing: Spreadsheet? = SPREADSHEET
+    var beforeFill: suspend () -> Unit = {}
     var email: (String) -> String = { EMAIL }
 
     override suspend fun authorize() = authorize.invoke()
     override suspend fun finishConsent(result: Intent?) = consent()
     override suspend fun discardToken(token: String) { discarded += token }
     override suspend fun email(token: String) = email.invoke(token)
+    override suspend fun revoke(email: String) {
+        onRevoke()
+        revoked += email
+    }
+    override suspend fun find(token: String) = existing
+    override suspend fun create(token: String) = SPREADSHEET
+    override suspend fun isComplete(token: String, spreadsheet: Spreadsheet) = true
+    override suspend fun fill(token: String, spreadsheet: Spreadsheet, layout: SpreadsheetLayout) = beforeFill()
 }

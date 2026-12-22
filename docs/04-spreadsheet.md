@@ -5,7 +5,8 @@ Organizada has no server API: its external interface is the user's spreadsheet. 
 ## Location
 
 - Folder `Organizada` (development variant: `Organizada (dev)`) in the root of the user's Drive, with the spreadsheet `Organizada - Finanzas` inside.
-- The spreadsheet carries a hidden Drive `appProperties` marker (`organizada=finanzas`, plus the variant) used to find it (rule A2).
+- The spreadsheet carries a hidden Drive `appProperties` marker (`organizada=finanzas` and `variante=real` or `variante=dev`) used to find it (rule A2). The folder carries `organizada=carpeta`.
+- The developer metadata `organizada-completa` means that all its initial content is in place (A6).
 - Locale `es_AR`, time zone `America/Argentina/Buenos_Aires` (A5).
 
 ## General principle
@@ -27,7 +28,7 @@ One row per movement. Key: `ID`.
 | Clase | Fijo / Variable / Puntual / Cuota |
 | Detalle | Free text, optional |
 | Comercio o destinatario | As in the statement, or as typed |
-| Monto | Number; negative = refund (M4) |
+| Monto | Number, shown without a currency symbol; negative = refund (M4) |
 | Moneda | ARS / USD (M5) |
 | Medio de pago | A name from Medios de pago |
 | Cuota | `3 de 3`, or empty |

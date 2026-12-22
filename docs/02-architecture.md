@@ -73,7 +73,14 @@ PDF → text extraction (on the phone) → format detection → parser → total
 Choosing the account and granting access to Drive are a single step: the app asks `AuthorizationClient` for the `drive.file` scope and gets an access token. The account's email, shown to the user, comes from the Drive API (`about.get`), so no profile scope is needed. When the app opens it asks again without showing anything; if access is still granted, the user goes straight in. A token rejected by Google is dropped from the cache and requested once more.
 
 ## Spreadsheet bootstrap
-On first sign-in the app looks for its spreadsheet by a hidden marker (Drive `appProperties`); if none exists it creates the folder, the spreadsheet, the tabs, formulas, formats, warning-only protections and the default data. See [ADR-0003](adr/0003-drive-file-scope-and-spreadsheet-discovery.md).
+After signing in the app looks for its spreadsheet by a hidden marker (Drive `appProperties`). If there is none, it creates it in two steps:
+
+1. Drive creates the folder and an empty spreadsheet, already carrying the marker.
+2. A single Sheets `batchUpdate` adds the tabs, formulas, formats, drop-down lists, warning-only protections and default data, and marks the spreadsheet as complete with developer metadata. The batch is applied whole or not at all.
+
+If the app stops between both steps, the next attempt finds the marked spreadsheet without the complete mark and only runs the second one (A6). Attempts run one at a time, so two never create two spreadsheets. `newSpreadsheetLayout` describes the content and `layoutRequests` turns it into API requests; both are plain Kotlin.
+
+See [ADR-0003](adr/0003-drive-file-scope-and-spreadsheet-discovery.md).
 
 ## Build variants
 

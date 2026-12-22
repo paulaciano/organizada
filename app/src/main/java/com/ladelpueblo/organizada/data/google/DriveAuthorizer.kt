@@ -26,7 +26,7 @@ class DriveAuthorizer(context: Context) : GoogleAccess {
     private val network = context.getSystemService(ConnectivityManager::class.java)
     private val client = Identity.getAuthorizationClient(context)
 
-    override suspend fun authorize(): Authorization = translatingErrors {
+    override suspend fun authorize(): Authorization = deniedIfCanceled {
         // Offline, Google shows its own error screen and then reports it as a cancellation.
         requireConnection()
         val request = AuthorizationRequest.builder()
@@ -37,11 +37,11 @@ class DriveAuthorizer(context: Context) : GoogleAccess {
 
     override suspend fun finishConsent(result: Intent?): Authorization {
         if (result == null) return Authorization.Denied
-        return translatingErrors { client.getAuthorizationResultFromIntent(result).toAuthorization() }
+        return deniedIfCanceled { client.getAuthorizationResultFromIntent(result).toAuthorization() }
     }
 
     override suspend fun discardToken(token: String) {
-        client.clearToken(ClearTokenRequest.builder().setToken(token).build()).await()
+        translatingNetworkErrors { client.clearToken(ClearTokenRequest.builder().setToken(token).build()).await() }
     }
 
     override suspend fun revoke(email: String) {
@@ -50,7 +50,7 @@ class DriveAuthorizer(context: Context) : GoogleAccess {
             .setAccount(Account(email, "com.google"))
             .setScopes(scopes)
             .build()
-        client.revokeAccess(request).await()
+        translatingNetworkErrors { client.revokeAccess(request).await() }
     }
 
     private fun requireConnection() {
@@ -66,14 +66,17 @@ class DriveAuthorizer(context: Context) : GoogleAccess {
             else -> Authorization.Denied
         }
     }
+}
 
-    private inline fun translatingErrors(block: () -> Authorization): Authorization = try {
-        block()
-    } catch (e: ApiException) {
-        when (e.statusCode) {
-            CommonStatusCodes.CANCELED -> Authorization.Denied
-            CommonStatusCodes.NETWORK_ERROR -> throw IOException(e)
-            else -> throw e
-        }
-    }
+internal inline fun deniedIfCanceled(block: () -> Authorization): Authorization = try {
+    translatingNetworkErrors(block)
+} catch (e: ApiException) {
+    if (e.statusCode == CommonStatusCodes.CANCELED) Authorization.Denied else throw e
+}
+
+/** The rest of the app only knows [IOException] as "no connection". */
+internal inline fun <T> translatingNetworkErrors(block: () -> T): T = try {
+    block()
+} catch (e: ApiException) {
+    throw if (e.statusCode == CommonStatusCodes.NETWORK_ERROR) IOException(e) else e
 }

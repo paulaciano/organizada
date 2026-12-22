@@ -2,8 +2,14 @@ package com.ladelpueblo.organizada.data.spreadsheet
 
 import java.io.IOException
 import java.time.YearMonth
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -41,6 +47,19 @@ class SpreadsheetBootstrapTest {
     }
 
     @Test
+    fun A2_reopeningWhileCreating_createsOnlyOne() = runTest {
+        drive.creation = CompletableDeferred()
+        val closedScreen = launch { bootstrap.findOrCreate("token") {} }
+        testScheduler.runCurrent()
+        closedScreen.cancel()
+        val reopened = async { bootstrap.findOrCreate("token") {} }
+        testScheduler.runCurrent()
+        drive.creation.complete(Unit)
+
+        assertEquals(listOf(reopened.await()), drive.files)
+    }
+
+    @Test
     fun A6_interruptedCreation_isCompletedOnTheNextTry() = runTest {
         drive.failNextFill = true
         assertTrue(runCatching { bootstrap.findOrCreate("token") {} }.exceptionOrNull() is IOException)
@@ -55,13 +74,17 @@ private class FakeDrive : SpreadsheetGateway {
     val files = mutableListOf<Spreadsheet>()
     var fills = 0
     var failNextFill = false
+    var creation = CompletableDeferred(Unit)
     private val complete = mutableSetOf<Spreadsheet>()
 
     override suspend fun find(token: String) = files.firstOrNull().also { yield() }
 
     override suspend fun create(token: String): Spreadsheet {
-        yield()
-        return Spreadsheet("file-${files.size}").also { files += it }
+        // Like a real request: once sent, cancelling does not stop it.
+        withContext(NonCancellable) { creation.await() }
+        val created = Spreadsheet("file-${files.size}").also { files += it }
+        currentCoroutineContext().ensureActive()
+        return created
     }
 
     override suspend fun isComplete(token: String, spreadsheet: Spreadsheet) = spreadsheet in complete

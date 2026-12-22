@@ -32,14 +32,14 @@ jobs:
       - name: Download Gradle and plugins
         run: |
           for attempt in 1 2 3; do
-            ./gradlew lint testDebugUnitTest assembleDebug --dry-run && exit 0
+            ./gradlew lint testDebugUnitTest assembleDebug assembleRelease --dry-run && exit 0
             echo "Attempt $attempt failed; retrying in 20 seconds."
             sleep 20
           done
           exit 1
 
       - name: Lint, test and build
-        run: ./gradlew lint testDebugUnitTest assembleDebug
+        run: ./gradlew lint testDebugUnitTest assembleDebug assembleRelease
 
       - name: Upload reports
         if: always()

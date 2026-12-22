@@ -23,7 +23,7 @@ There is no backend, no analytics and no third-party SDK that receives data.
 
 - Android automatic backup is disabled: the data is already in the spreadsheet, and a backup would copy it to another place.
 - Release builds do not log amounts, merchants, file contents or tokens.
-- Signing out revokes the app's authorization on the device and deletes the local database and preferences.
+- Signing out revokes the app's access to the whole Google account and deletes the local database and preferences. Other phones with the same account, and the development variant, may have to grant access again. No data in the spreadsheet is lost.
 
 ## Repository
 

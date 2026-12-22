@@ -8,21 +8,15 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.ladelpueblo.organizada.BuildConfig
+import com.ladelpueblo.organizada.OrganizadaApp
 import com.ladelpueblo.organizada.data.google.AccountReader
 import com.ladelpueblo.organizada.data.google.Authorization
 import com.ladelpueblo.organizada.data.google.ConsentScreen
-import com.ladelpueblo.organizada.data.google.DriveAccountReader
-import com.ladelpueblo.organizada.data.google.DriveAuthorizer
 import com.ladelpueblo.organizada.data.google.GoogleAccess
 import com.ladelpueblo.organizada.data.google.GoogleApiException
-import com.ladelpueblo.organizada.data.google.GoogleHttp
-import com.ladelpueblo.organizada.data.google.GoogleSpreadsheetGateway
 import com.ladelpueblo.organizada.data.spreadsheet.Spreadsheet
 import com.ladelpueblo.organizada.data.spreadsheet.SpreadsheetBootstrap
-import com.ladelpueblo.organizada.data.spreadsheet.Variant
-import com.ladelpueblo.organizada.data.spreadsheet.newSpreadsheetLayout
 import java.io.IOException
-import java.time.YearMonth
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -140,14 +134,11 @@ class SignInViewModel(
     companion object {
         val Factory = viewModelFactory {
             initializer {
-                val http = GoogleHttp()
-                val variant = if (BuildConfig.DEBUG) Variant.DEVELOPMENT else Variant.REAL
+                val container = (checkNotNull(this[APPLICATION_KEY]) as OrganizadaApp).container
                 SignInViewModel(
-                    access = DriveAuthorizer(checkNotNull(this[APPLICATION_KEY])),
-                    accounts = DriveAccountReader(http),
-                    bootstrap = SpreadsheetBootstrap(GoogleSpreadsheetGateway(http, variant)) {
-                        newSpreadsheetLayout(YearMonth.now())
-                    },
+                    access = container.access,
+                    accounts = container.accounts,
+                    bootstrap = container.bootstrap,
                     logFailure = { if (BuildConfig.DEBUG) Log.w("SignIn", "Sign-in failed", it) },
                 )
             }

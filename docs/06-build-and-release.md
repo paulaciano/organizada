@@ -23,6 +23,13 @@ GitHub Actions runs lint and the tests and builds the app on every pull request 
 - New or manually updated dependencies must have been published at least one week earlier.
 - Dependabot covers Gradle and GitHub Actions, at most every 3 days, with a 3-day cooldown.
 
+## Contributing
+
+- Small pull requests, one feature each, from `main`; branches `feat/…`, `fix/…`, `docs/…`, `chore/…`, `test/…`.
+- [Conventional Commits](https://www.conventionalcommits.org).
+- Nothing reaches `main` without a pull request, green CI and the owner's merge (squash).
+- Code and docs must agree: a change to a rule updates [03-domain-model.md](03-domain-model.md) in the same pull request.
+
 ## Release and installation
 
 - Release builds are signed locally with a key kept outside the repository.

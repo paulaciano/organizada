@@ -13,10 +13,16 @@ class GoogleApiException(val status: Int, detail: String = "") : Exception("Goog
 }
 
 /** Requests are built from plain maps and lists, so they can be checked without Android. */
-class GoogleHttp {
-    suspend fun get(token: String, url: String): JSONObject = call(token, url, body = null)
+interface GoogleHttp {
+    suspend fun get(token: String, url: String): JSONObject
 
-    suspend fun post(token: String, url: String, body: Map<String, Any>): JSONObject = call(token, url, body)
+    suspend fun post(token: String, url: String, body: Map<String, Any>): JSONObject
+}
+
+class UrlConnectionGoogleHttp : GoogleHttp {
+    override suspend fun get(token: String, url: String): JSONObject = call(token, url, body = null)
+
+    override suspend fun post(token: String, url: String, body: Map<String, Any>): JSONObject = call(token, url, body)
 
     private suspend fun call(token: String, url: String, body: Map<String, Any>?) = withContext(Dispatchers.IO) {
         val connection = URL(url).openConnection() as HttpURLConnection

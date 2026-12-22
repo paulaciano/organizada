@@ -42,7 +42,7 @@ flowchart LR
 
 `domain` is pure Kotlin, with no Android dependency, so its rules are tested with fast JVM unit tests. Statement parsers receive the PDF already extracted as positioned text (words with their x coordinate), so they are tested without real PDFs. Amounts are `BigDecimal` or integer cents, never floating point.
 
-Dependencies are wired by hand in an application-level container: the app is small and does not need a DI framework.
+Dependencies are wired by hand in an application-level container (`AppContainer`): the app is small and does not need a DI framework.
 
 ## Main flows
 
@@ -78,7 +78,7 @@ After signing in the app looks for its spreadsheet by a hidden marker (Drive `ap
 1. Drive creates the folder and an empty spreadsheet, already carrying the marker.
 2. A single Sheets `batchUpdate` adds the tabs, formulas, formats, drop-down lists, warning-only protections and default data, and marks the spreadsheet as complete with developer metadata. The batch is applied whole or not at all.
 
-If the app stops between both steps, the next attempt finds the marked spreadsheet without the complete mark and only runs the second one (A6). Attempts run one at a time, so two never create two spreadsheets. `newSpreadsheetLayout` describes the content and `layoutRequests` turns it into API requests; both are plain Kotlin.
+If the app stops between both steps, the next attempt finds the marked spreadsheet without the complete mark and only runs the second one (A6). Attempts on the same phone run one at a time, even if the screen is closed and reopened, so they never create two spreadsheets. If two phones did it at the same moment, both would use the oldest one from then on. `newSpreadsheetLayout` describes the content and `layoutRequests` turns it into API requests; both are plain Kotlin.
 
 See [ADR-0003](adr/0003-drive-file-scope-and-spreadsheet-discovery.md).
 

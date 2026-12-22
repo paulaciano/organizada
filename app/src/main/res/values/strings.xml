@@ -13,4 +13,5 @@
     <string name="problem_access_not_granted">Organizada necesita tu permiso para guardar tu planilla en tu Drive. Solo puede ver y cambiar los archivos que crea la app, nada más de tu Drive.</string>
     <string name="problem_no_connection">No hay conexión. Conectate a internet y probá de nuevo.</string>
     <string name="problem_unexpected">Algo falló al conectar con Google. Probá de nuevo en un rato.</string>
+    <string name="problem_cannot_open">No hay ninguna app para abrir la planilla. La encontrás en tu Google Drive.</string>
 </resources>

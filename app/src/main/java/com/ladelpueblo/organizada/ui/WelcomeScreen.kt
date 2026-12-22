@@ -1,5 +1,6 @@
 package com.ladelpueblo.organizada.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -18,13 +19,20 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -35,6 +43,7 @@ import com.ladelpueblo.organizada.ui.signin.SignInState
 @Composable
 fun WelcomeScreen(state: SignInState, onSignIn: () -> Unit, onSignOut: () -> Unit) {
     val browser = LocalUriHandler.current
+    var linkFailed by rememberSaveable { mutableStateOf(false) }
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
             modifier = Modifier
@@ -58,24 +67,18 @@ fun WelcomeScreen(state: SignInState, onSignIn: () -> Unit, onSignOut: () -> Uni
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
+            if (state is SignInState.Loading || state is SignInState.CreatingSpreadsheet) {
+                val description = stringResource(R.string.sign_in_loading)
+                CircularProgressIndicator(Modifier.semantics { contentDescription = description })
+            }
+            StatusMessages(state, linkFailed)
             when (state) {
-                SignInState.Loading -> {
-                    val description = stringResource(R.string.sign_in_loading)
-                    CircularProgressIndicator(Modifier.semantics { contentDescription = description })
-                }
-                SignInState.CreatingSpreadsheet -> {
-                    CircularProgressIndicator()
-                    Text(stringResource(R.string.creating_spreadsheet), textAlign = TextAlign.Center)
-                }
-                is SignInState.SignedOut -> {
-                    state.problem?.let { ProblemText(it) }
-                    Button(onClick = onSignIn) {
-                        Text(stringResource(if (state.problem == null) R.string.sign_in else R.string.sign_in_again))
-                    }
+                SignInState.Loading, SignInState.CreatingSpreadsheet -> Unit
+                is SignInState.SignedOut -> Button(onClick = onSignIn) {
+                    Text(stringResource(if (state.problem == null) R.string.sign_in else R.string.sign_in_again))
                 }
                 is SignInState.SignedIn -> {
-                    Text(stringResource(R.string.spreadsheet_ready), style = MaterialTheme.typography.titleLarge)
-                    Button(onClick = { browser.openUri(state.spreadsheet.url) }) {
+                    Button(onClick = { linkFailed = !browser.tryToOpen(state.spreadsheet.url) }) {
                         Text(stringResource(R.string.open_spreadsheet))
                     }
                     Text(
@@ -83,7 +86,6 @@ fun WelcomeScreen(state: SignInState, onSignIn: () -> Unit, onSignOut: () -> Uni
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
                     )
-                    state.problem?.let { ProblemText(it) }
                     TextButton(onClick = onSignOut) {
                         Text(stringResource(R.string.sign_out))
                     }
@@ -93,12 +95,38 @@ fun WelcomeScreen(state: SignInState, onSignIn: () -> Unit, onSignOut: () -> Uni
     }
 }
 
+/** Always present, so screen readers announce each new message. */
 @Composable
-private fun ProblemText(problem: SignInProblem) = Text(
-    stringResource(problem.message),
+private fun StatusMessages(state: SignInState, linkFailed: Boolean) = Column(
+    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+    horizontalAlignment = Alignment.CenterHorizontally,
+    verticalArrangement = Arrangement.spacedBy(16.dp),
+) {
+    when (state) {
+        SignInState.Loading -> Unit
+        SignInState.CreatingSpreadsheet -> Text(stringResource(R.string.creating_spreadsheet), textAlign = TextAlign.Center)
+        is SignInState.SignedOut -> state.problem?.let { ProblemText(it.message) }
+        is SignInState.SignedIn -> {
+            Text(stringResource(R.string.spreadsheet_ready), style = MaterialTheme.typography.titleLarge)
+            state.problem?.let { ProblemText(it.message) }
+            if (linkFailed) ProblemText(R.string.problem_cannot_open)
+        }
+    }
+}
+
+@Composable
+private fun ProblemText(@StringRes message: Int) = Text(
+    stringResource(message),
     color = MaterialTheme.colorScheme.error,
     textAlign = TextAlign.Center,
 )
+
+private fun UriHandler.tryToOpen(url: String): Boolean = try {
+    openUri(url)
+    true
+} catch (_: IllegalArgumentException) {
+    false
+}
 
 private val SignInProblem.message
     get() = when (this) {

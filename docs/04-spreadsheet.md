@@ -5,7 +5,7 @@ Organizada has no server API: its external interface is the user's spreadsheet. 
 ## Location
 
 - Folder `Organizada` (development variant: `Organizada (dev)`) in the root of the user's Drive, with the spreadsheet `Organizada - Finanzas` inside.
-- The spreadsheet carries a hidden Drive `appProperties` marker (`organizada=finanzas` and `variante=real` or `variante=dev`) used to find it (rule A2). The folder carries `organizada=carpeta`.
+- The spreadsheet carries a hidden Drive `appProperties` marker (`organizada=finanzas` and `variante=real` or `variante=dev`) used to find it (rule A2). The folder carries `organizada=carpeta` and the same `variante`.
 - The developer metadata `organizada-completa` means that all its initial content is in place (A6).
 - Locale `es_AR`, time zone `America/Argentina/Buenos_Aires` (A5).
 

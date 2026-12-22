@@ -40,7 +40,7 @@ flowchart LR
 | `data` | Room database and DAOs, outbox, repositories, Sheets/Drive gateway, spreadsheet layout and bootstrap, PDF text extraction | `domain` |
 | `sync` | WorkManager worker: push outbox, then pull | `data` |
 
-`domain` is pure Kotlin so most rules are tested with fast JVM unit tests. Statement parsers receive the PDF already extracted as positioned text (words with their x coordinate), so they are tested without real PDFs.
+`domain` is pure Kotlin, with no Android dependency. Statement parsers receive the PDF already extracted as positioned text (words with their x coordinate), so they do not depend on the PDF library. Amounts are `BigDecimal` or integer cents, never floating point.
 
 Dependencies are wired by hand in an application-level container: the app is small and does not need a DI framework.
 
@@ -97,4 +97,4 @@ Both can be installed side by side; the development variant never touches the re
 | Files | Google Drive API v3 | https://developers.google.com/drive/api/guides/about-sdk |
 | PDF text | PdfBox-Android | https://github.com/TomRoush/PdfBox-Android |
 
-Exact libraries and versions are fixed when they are introduced, following the supply-chain rules in [06-quality-and-workflow.md](06-quality-and-workflow.md).
+Exact libraries and versions are fixed when they are introduced, following the dependency rules in [06-build-and-release.md](06-build-and-release.md).

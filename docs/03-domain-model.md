@@ -1,6 +1,6 @@
 # 3. Domain model
 
-Business rules are numbered by area so tests can reference them (for example `M7_cardStatementLinesGoToDueMonth`).
+Business rules are numbered by area so the code, its tests and the other documents can refer to them (for example `M7_cardStatementLinesGoToDueMonth`).
 
 | Prefix | Area |
 |---|---|
@@ -173,7 +173,7 @@ Enumerations:
 
 - **A1.** The first sign-in creates the `Organizada` folder and the `Organizada - Finanzas` spreadsheet with all tabs, the default categories and payment methods, and no rules.
 - **A2.** The app finds its existing spreadsheet by a hidden marker, even if it was renamed or moved, and never creates a second one. A spreadsheet in the trash counts as not found.
-- **A3.** The development variant uses its own folder and spreadsheet (`Organizada (dev)`); test data is pasted into it by hand.
+- **A3.** The development variant uses its own folder and spreadsheet (`Organizada (dev)`).
 - **A4.** The spreadsheet warns before a hand edit, but allows it. There is no warning where the user is expected to write: the Reglas tab and the Budget cells of Presupuesto.
 - **A5.** The spreadsheet uses Argentine formats (`$ 1.234`, `dd/mm/aaaa`) and the Argentina time zone.
 - **A6.** If creating the spreadsheet is interrupted, trying again completes the same one instead of creating another.

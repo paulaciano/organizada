@@ -4,7 +4,6 @@ import com.ladelpueblo.organizada.domain.Category
 import com.ladelpueblo.organizada.domain.CategoryGroup
 import com.ladelpueblo.organizada.domain.defaultCategories
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.YearMonth
@@ -117,12 +116,21 @@ class SpreadsheetLayoutTest {
     }
 
     @Test
-    fun B6_usdExpensesAreApartAndHaveNoBudget() {
-        val auto = row("Auto", BudgetRowKind.USD_CATEGORY).cells
-        assertEquals(CellValue.Empty, auto[1])
-        assertTrue((auto[2] as CellValue.Formula).value.endsWith("\"USD\")"))
-        assertFalse(budget.rows.any { it.kind == BudgetRowKind.USD_CATEGORY && it.cells.first() == CellValue.Text("Sueldo") })
-        assertEquals(formula("=SUM(C16:C19)"), row("Total en dólares", BudgetRowKind.USD_TOTAL).cells[2])
+    fun B6_usdMovementsAreApartAndHaveNoBudget() {
+        val usd = budget.rows.filter { it.kind == BudgetRowKind.USD_CATEGORY }
+        assertEquals(
+            listOf("Sueldo", "Fondo", "Auto", "Salidas", "Extras").map { CellValue.Text(it) },
+            usd.map { it.cells.first() },
+        )
+        usd.forEach {
+            assertEquals(CellValue.Empty, it.cells[1])
+            assertTrue((it.cells[2] as CellValue.Formula).value.endsWith("\"USD\")"))
+        }
+    }
+
+    @Test
+    fun B6_usdResultIsIncomeMinusSavingsAndExpenses() {
+        assertEquals(formula("=SUM(C16:C16)-SUM(C17:C21)"), row("Resultado en dólares", BudgetRowKind.USD_RESULT).cells[2])
     }
 
     @Test

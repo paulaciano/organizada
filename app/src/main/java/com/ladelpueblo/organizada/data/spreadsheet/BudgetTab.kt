@@ -6,7 +6,7 @@ import com.ladelpueblo.organizada.domain.Currency
 import com.ladelpueblo.organizada.domain.MovementType
 import java.time.YearMonth
 
-enum class BudgetRowKind { MONTHS, HEADER, GROUP, CATEGORY, UNCATEGORIZED, RESULT, BLANK, USD_TITLE, USD_CATEGORY, USD_UNCATEGORIZED, USD_TOTAL }
+enum class BudgetRowKind { MONTHS, HEADER, GROUP, CATEGORY, UNCATEGORIZED, RESULT, BLANK, USD_TITLE, USD_CATEGORY, USD_UNCATEGORIZED, USD_RESULT }
 
 data class BudgetRow(
     val kind: BudgetRowKind,
@@ -50,7 +50,7 @@ private class BudgetTabBuilder(private val firstMonth: YearMonth, private val mo
         addResult(groupRows, uncategorizedRow)
 
         rows += BudgetRow(BudgetRowKind.BLANK, emptyList())
-        addUsdBlock(categories.filter { it.group.type == MovementType.EXPENSE })
+        addUsdBlock(categories)
         return BudgetTab(rows)
     }
 
@@ -84,20 +84,21 @@ private class BudgetTabBuilder(private val firstMonth: YearMonth, private val mo
     }
 
     private fun addUsdBlock(categories: List<Category>) {
-        rows += BudgetRow(BudgetRowKind.USD_TITLE, listOf(CellValue.Text("Gastos en dólares")))
+        rows += BudgetRow(BudgetRowKind.USD_TITLE, listOf(CellValue.Text("Movimientos en dólares")))
+        val (income, others) = categories.partition { it.group.type == MovementType.INCOME }
         val first = nextRow
-        categories.forEach { category ->
+        val firstOther = first + income.size
+        (income + others).forEach { category ->
             val row = nextRow
             addRow(BudgetRowKind.USD_CATEGORY, category.name, { CellValue.Empty }, { categorized(it, row, Currency.USD) })
         }
+        val last = nextRow
         addRow(BudgetRowKind.USD_UNCATEGORIZED, UNCATEGORIZED, { CellValue.Empty }, { uncategorized(it, Currency.USD) })
-        val last = nextRow - 1
-        addRow(
-            BudgetRowKind.USD_TOTAL,
-            "Total en dólares",
-            { CellValue.Empty },
-            { CellValue.Formula("=SUM(${realColumn(it)}$first:${realColumn(it)}$last)") },
-        )
+        addRow(BudgetRowKind.USD_RESULT, "Resultado en dólares", { CellValue.Empty }, {
+            val column = realColumn(it)
+            val incomeSum = if (income.isEmpty()) "" else "SUM($column$first:$column${firstOther - 1})"
+            CellValue.Formula("=$incomeSum-SUM($column$firstOther:$column$last)")
+        })
     }
 
     private fun addRow(

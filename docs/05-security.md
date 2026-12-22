@@ -27,7 +27,7 @@ There is no backend, no analytics and no third-party SDK that receives data.
 
 ## Repository
 
-- The repository is public and contains no personal data: every example is synthetic.
+- The repository is public and contains no personal data: tests use synthetic statements and synthetic movements.
 - No credentials are committed. The release signing key lives outside the repository and must be backed up by its owner: losing it forces users to uninstall to update.
 
 ## Input handling

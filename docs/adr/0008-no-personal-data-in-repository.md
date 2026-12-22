@@ -9,9 +9,8 @@ The repository is public. Real statements contain names, addresses and account n
 
 ## Decision
 
-- Tests use synthetic statements that reproduce each format's layout with invented data. Real statements are used only for manual checks on the developer's machine.
+- Tests use synthetic statements that reproduce each format's layout with invented data. Real statements never enter the repository.
 - A new spreadsheet starts with no rules. Rules live in the spreadsheet's Reglas tab, which comes ready to fill (headers, notes and drop-down lists); the user edits it there or in the app.
-- Test movements for the development spreadsheet are pasted into it by hand.
 
 ## Alternatives considered
 

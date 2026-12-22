@@ -1,6 +1,6 @@
 # 3. Domain model
 
-Business rules are numbered by area so the code and the other documents can refer to them.
+Business rules are numbered by area so the code, its tests and the other documents can refer to them (for example `M7_cardStatementLinesGoToDueMonth`).
 
 | Prefix | Area |
 |---|---|

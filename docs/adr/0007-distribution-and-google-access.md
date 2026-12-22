@@ -11,7 +11,7 @@ The app is not published in an app store, but other people may install it, each 
 
 - Release builds are signed locally and installed from the APK file.
 - One Google Cloud project with the Drive and Sheets APIs enabled, an OAuth consent screen of type External, and one Android OAuth client per variant (package name + signing certificate fingerprint).
-- The consent screen is set to "In production" so that any Google account can authorize without being added as a test user and without the authorization expiring after a few days. Only non-sensitive scopes are requested (`drive.file`, basic profile), which is expected not to require Google's verification; this is confirmed against the official documentation when the project is created.
+- The consent screen is set to "In production" so that any Google account can authorize without being added as a test user and without the authorization expiring after a few days. This needs a public home page and a privacy policy. Only `drive.file` is requested, a non-sensitive scope, so Google's verification is not mandatory.
 
 ## Alternatives considered
 

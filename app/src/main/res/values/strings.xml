@@ -2,4 +2,11 @@
 <resources>
     <string name="app_name">Organizada</string>
     <string name="welcome_tagline">Cuánto pagás cada mes y en qué</string>
+    <string name="sign_in">Entrar con Google</string>
+    <string name="sign_in_again">Probar de nuevo</string>
+    <string name="sign_in_loading">Conectando con Google</string>
+    <string name="signed_in_as">Entraste como %1$s</string>
+    <string name="problem_access_not_granted">Organizada necesita tu permiso para guardar tu planilla en tu Drive. Solo puede ver y cambiar los archivos que crea la app, nada más de tu Drive.</string>
+    <string name="problem_no_connection">No hay conexión. Para entrar por primera vez necesitás internet.</string>
+    <string name="problem_unexpected">Algo falló al conectar con Google. Probá de nuevo en un rato.</string>
 </resources>

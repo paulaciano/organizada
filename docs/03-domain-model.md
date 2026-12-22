@@ -155,7 +155,7 @@ Enumerations:
 - **B3.** From the Month view the Budget of a category can be changed for that month, optionally "aplicar también a los meses siguientes", which resets the following months to repeat it.
 - **B4.** Real = sum of the ARS movements of that category and imputed month, whatever their status. ARS movements with no category add up in a "Sin categoría" row.
 - **B5.** Month result = Ingresos − Gastos − Ahorro, with the note "Si da negativo, es lo que ese mes sale de tus ahorros o inversiones."
-- **B6.** USD movements are shown apart ("Gastos en dólares": Real per category and month, no Budget) and never added to ARS totals.
+- **B6.** USD movements (income, savings and expenses) are shown apart ("Movimientos en dólares": Real per category and month, no Budget), with their own result, and never added to ARS totals.
 - **B7.** The app shows the same numbers as the spreadsheet: both compute them with the same rules.
 
 ## Y — Sync

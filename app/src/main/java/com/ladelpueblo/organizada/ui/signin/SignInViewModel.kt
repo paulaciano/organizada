@@ -1,0 +1,119 @@
+package com.ladelpueblo.organizada.ui.signin
+
+import android.content.Intent
+import android.util.Log
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.ladelpueblo.organizada.data.google.AccountReader
+import com.ladelpueblo.organizada.data.google.Authorization
+import com.ladelpueblo.organizada.data.google.ConsentScreen
+import com.ladelpueblo.organizada.data.google.DriveAccountReader
+import com.ladelpueblo.organizada.data.google.DriveAuthorizer
+import com.ladelpueblo.organizada.data.google.GoogleAccess
+import com.ladelpueblo.organizada.data.google.GoogleApiException
+import java.io.IOException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.launch
+
+sealed interface SignInState {
+    data object Loading : SignInState
+    data class SignedOut(val problem: SignInProblem? = null) : SignInState
+    data class SignedIn(val email: String) : SignInState
+}
+
+enum class SignInProblem { ACCESS_NOT_GRANTED, NO_CONNECTION, UNEXPECTED }
+
+class SignInViewModel(
+    private val access: GoogleAccess,
+    private val accounts: AccountReader,
+    private val logFailure: (Exception) -> Unit = {},
+) : ViewModel() {
+    private val _state = MutableStateFlow<SignInState>(SignInState.Loading)
+    val state: StateFlow<SignInState> = _state.asStateFlow()
+
+    // A channel, not state: rotating the phone must not open the consent screen twice.
+    private val _consentScreens = Channel<ConsentScreen>(Channel.CONFLATED)
+    val consentScreens: Flow<ConsentScreen> = _consentScreens.receiveAsFlow()
+
+    private var attempt: Job? = null
+
+    init {
+        // Nobody asked for anything yet, so a failure here just leaves the welcome screen.
+        start(onProblem = { SignInState.SignedOut() }) {
+            when (val result = access.authorize()) {
+                is Authorization.Granted -> signedIn(result.token) { SignInState.SignedOut() }
+                else -> SignInState.SignedOut()
+            }
+        }
+    }
+
+    fun signIn() = start { resolve(access.authorize()) }
+
+    fun onConsentResult(result: Intent?) = start { resolve(access.finishConsent(result)) }
+
+    private suspend fun resolve(result: Authorization): SignInState = when (result) {
+        is Authorization.Granted -> signedIn(result.token, ::resolve)
+        is Authorization.ConsentNeeded -> {
+            _consentScreens.send(result.screen)
+            SignInState.Loading
+        }
+        Authorization.Denied -> SignInState.SignedOut(SignInProblem.ACCESS_NOT_GRANTED)
+    }
+
+    private suspend fun signedIn(
+        token: String,
+        onAccessLost: suspend (Authorization) -> SignInState,
+    ): SignInState = try {
+        SignInState.SignedIn(accounts.email(token))
+    } catch (e: GoogleApiException) {
+        if (!e.isTokenRejected) throw e
+        access.discardToken(token)
+        when (val renewed = access.authorize()) {
+            is Authorization.Granted -> SignInState.SignedIn(accounts.email(renewed.token))
+            else -> onAccessLost(renewed)
+        }
+    }
+
+    private fun start(
+        onProblem: (SignInProblem) -> SignInState = { SignInState.SignedOut(it) },
+        block: suspend () -> SignInState,
+    ) {
+        attempt?.cancel()
+        _state.value = SignInState.Loading
+        attempt = viewModelScope.launch {
+            _state.value = try {
+                block()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: IOException) {
+                logFailure(e)
+                onProblem(SignInProblem.NO_CONNECTION)
+            } catch (e: Exception) {
+                logFailure(e)
+                onProblem(SignInProblem.UNEXPECTED)
+            }
+        }
+    }
+
+    companion object {
+        val Factory = viewModelFactory {
+            initializer {
+                SignInViewModel(
+                    access = DriveAuthorizer(checkNotNull(this[APPLICATION_KEY])),
+                    accounts = DriveAccountReader(),
+                    logFailure = { Log.w("SignIn", "Sign-in failed", it) },
+                )
+            }
+        }
+    }
+}

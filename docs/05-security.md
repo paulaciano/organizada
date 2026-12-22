@@ -16,7 +16,7 @@ There is no backend, no analytics and no third-party SDK that receives data.
 ## Google access
 
 - **Scope `drive.file`:** the app can only see and change the files it created. It cannot list or read the rest of the user's Drive. The Sheets API works on those files with the same scope. See [ADR-0003](adr/0003-drive-file-scope-and-spreadsheet-discovery.md) and https://developers.google.com/workspace/drive/api/guides/api-specific-auth.
-- Sign-in uses Credential Manager; authorization for Drive/Sheets uses the Google Identity `AuthorizationClient`. The app never handles the user's password.
+- Sign-in and access to Drive/Sheets are one step, through the Google Identity `AuthorizationClient`. `drive.file` is the only scope requested; the account's email is read with it. The app never handles the user's password.
 - The Android OAuth clients are bound to the package name and the signing certificate fingerprint: a copy of the app signed with another key cannot obtain tokens. No client secret exists in the app or the repository.
 
 ## On the phone

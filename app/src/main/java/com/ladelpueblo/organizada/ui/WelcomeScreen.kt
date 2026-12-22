@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -20,12 +22,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.ladelpueblo.organizada.R
+import com.ladelpueblo.organizada.ui.signin.SignInProblem
+import com.ladelpueblo.organizada.ui.signin.SignInState
 
 @Composable
-fun WelcomeScreen() {
+fun WelcomeScreen(state: SignInState, onSignIn: () -> Unit) {
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
             modifier = Modifier
@@ -49,6 +55,35 @@ fun WelcomeScreen() {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
+            when (state) {
+                SignInState.Loading -> {
+                    val description = stringResource(R.string.sign_in_loading)
+                    CircularProgressIndicator(Modifier.semantics { contentDescription = description })
+                }
+                is SignInState.SignedOut -> {
+                    state.problem?.let {
+                        Text(
+                            stringResource(it.message),
+                            color = MaterialTheme.colorScheme.error,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                    Button(onClick = onSignIn) {
+                        Text(stringResource(if (state.problem == null) R.string.sign_in else R.string.sign_in_again))
+                    }
+                }
+                is SignInState.SignedIn -> Text(
+                    stringResource(R.string.signed_in_as, state.email),
+                    textAlign = TextAlign.Center,
+                )
+            }
         }
     }
 }
+
+private val SignInProblem.message
+    get() = when (this) {
+        SignInProblem.ACCESS_NOT_GRANTED -> R.string.problem_access_not_granted
+        SignInProblem.NO_CONNECTION -> R.string.problem_no_connection
+        SignInProblem.UNEXPECTED -> R.string.problem_unexpected
+    }

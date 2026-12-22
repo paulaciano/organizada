@@ -69,6 +69,9 @@ The worker reads every tab of the spreadsheet, validates each row and merges it 
 ### Statement import
 PDF → text extraction (on the phone) → format detection → parser → totals check → rule matching → preview → on confirmation, one local transaction with all lines plus the outbox entries. The PDF itself is never stored or uploaded.
 
+## Sign-in
+Choosing the account and granting access to Drive are a single step: the app asks `AuthorizationClient` for the `drive.file` scope and gets an access token. The account's email, shown to the user, comes from the Drive API (`about.get`), so no profile scope is needed. When the app opens it asks again without showing anything; if access is still granted, the user goes straight in. A token rejected by Google is dropped from the cache and requested once more.
+
 ## Spreadsheet bootstrap
 On first sign-in the app looks for its spreadsheet by a hidden marker (Drive `appProperties`); if none exists it creates the folder, the spreadsheet, the tabs, formulas, formats, warning-only protections and the default data. See [ADR-0003](adr/0003-drive-file-scope-and-spreadsheet-discovery.md).
 
@@ -89,8 +92,7 @@ Both can be installed side by side; the development variant never touches the re
 | UI | Jetpack Compose, Material 3 | https://developer.android.com/develop/ui/compose |
 | Local storage | Room | https://developer.android.com/training/data-storage/room |
 | Background sync | WorkManager | https://developer.android.com/develop/background-work/background-tasks/persistent |
-| Sign-in | Credential Manager + Sign in with Google | https://developer.android.com/identity/sign-in/credential-manager-siwg |
-| Authorization for Drive/Sheets | Google Identity `AuthorizationClient` | https://developer.android.com/identity/authorization |
+| Sign-in and authorization for Drive/Sheets | Google Identity `AuthorizationClient` | https://developer.android.com/identity/authorization |
 | Spreadsheet | Google Sheets API v4 | https://developers.google.com/sheets/api/guides/concepts |
 | Files | Google Drive API v3 | https://developers.google.com/drive/api/guides/about-sdk |
 | PDF text | PdfBox-Android | https://github.com/TomRoush/PdfBox-Android |

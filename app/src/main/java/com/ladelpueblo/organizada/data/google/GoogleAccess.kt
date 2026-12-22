@@ -9,6 +9,8 @@ interface GoogleAccess {
     suspend fun finishConsent(result: Intent?): Authorization
 
     suspend fun discardToken(token: String)
+
+    suspend fun revoke(email: String)
 }
 
 interface AccountReader {
@@ -22,7 +24,3 @@ sealed interface Authorization {
 }
 
 interface ConsentScreen
-
-class GoogleApiException(val status: Int) : Exception("Google API answered $status") {
-    val isTokenRejected get() = status == 401
-}

@@ -1,5 +1,6 @@
 package com.ladelpueblo.organizada.data.google
 
+import android.accounts.Account
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -8,6 +9,7 @@ import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.AuthorizationResult
 import com.google.android.gms.auth.api.identity.ClearTokenRequest
 import com.google.android.gms.auth.api.identity.Identity
+import com.google.android.gms.auth.api.identity.RevokeAccessRequest
 import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.common.api.CommonStatusCodes
 import com.google.android.gms.common.api.Scope
@@ -15,6 +17,8 @@ import java.io.IOException
 import kotlinx.coroutines.tasks.await
 
 private const val DRIVE_FILE_SCOPE = "https://www.googleapis.com/auth/drive.file"
+
+private val scopes = listOf(Scope(DRIVE_FILE_SCOPE))
 
 class PendingIntentScreen(val pendingIntent: PendingIntent) : ConsentScreen
 
@@ -24,9 +28,9 @@ class DriveAuthorizer(context: Context) : GoogleAccess {
 
     override suspend fun authorize(): Authorization = translatingErrors {
         // Offline, Google shows its own error screen and then reports it as a cancellation.
-        if (network.activeNetwork == null) throw IOException("No active network")
+        requireConnection()
         val request = AuthorizationRequest.builder()
-            .setRequestedScopes(listOf(Scope(DRIVE_FILE_SCOPE)))
+            .setRequestedScopes(scopes)
             .build()
         client.authorize(request).await().toAuthorization()
     }
@@ -38,6 +42,19 @@ class DriveAuthorizer(context: Context) : GoogleAccess {
 
     override suspend fun discardToken(token: String) {
         client.clearToken(ClearTokenRequest.builder().setToken(token).build()).await()
+    }
+
+    override suspend fun revoke(email: String) {
+        requireConnection()
+        val request = RevokeAccessRequest.builder()
+            .setAccount(Account(email, "com.google"))
+            .setScopes(scopes)
+            .build()
+        client.revokeAccess(request).await()
+    }
+
+    private fun requireConnection() {
+        if (network.activeNetwork == null) throw IOException("No active network")
     }
 
     private fun AuthorizationResult.toAuthorization(): Authorization {

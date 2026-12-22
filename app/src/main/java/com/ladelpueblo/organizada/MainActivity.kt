@@ -35,7 +35,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
             OrganizadaTheme {
-                WelcomeScreen(state, onSignIn = signIn::signIn)
+                WelcomeScreen(state, onSignIn = signIn::signIn, onSignOut = signIn::signOut)
             }
         }
     }

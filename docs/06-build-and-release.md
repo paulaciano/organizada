@@ -10,7 +10,7 @@ To build and run the app on your computer, see [08-local-setup.md](08-local-setu
 
 - They run on the JVM, with no phone or emulator.
 - A test of a business rule starts with the rule's ID, for example `A7_accessNotGranted_explainsAndAllowsTryingAgain`. Every rule has at least one, and every fixed bug gets one that reproduces it.
-- Google is behind interfaces (`GoogleAccess`, `AccountReader`), replaced by fakes in the tests.
+- Google is behind interfaces (`GoogleAccess`, `AccountReader`, `SpreadsheetGateway`), replaced by fakes in the tests.
 - All test data is synthetic. Statement examples reproduce each format's layout with invented merchants and amounts.
 
 ## Continuous integration

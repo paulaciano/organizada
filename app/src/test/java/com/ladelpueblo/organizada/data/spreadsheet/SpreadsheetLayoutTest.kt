@@ -25,6 +25,8 @@ class SpreadsheetLayoutTest {
     private fun row(label: String, kind: BudgetRowKind) =
         budget.rows.single { it.kind == kind && it.cells.first() == CellValue.Text(label) }
 
+    private val usdRows = budget.rows.filter { it.kind == BudgetRowKind.USD_ROW }
+
     private fun formula(value: String) = CellValue.Formula(value)
 
     @Test
@@ -116,21 +118,45 @@ class SpreadsheetLayoutTest {
     }
 
     @Test
-    fun B6_usdMovementsAreApartAndHaveNoBudget() {
-        val usd = budget.rows.filter { it.kind == BudgetRowKind.USD_CATEGORY }
+    fun B6_usdBlockIsBlankUntilThereAreUsdMovements() {
+        val title = budget.rows.single { it.kind == BudgetRowKind.USD_TITLE }
         assertEquals(
-            listOf("Sueldo", "Fondo", "Auto", "Salidas", "Extras").map { CellValue.Text(it) },
-            usd.map { it.cells.first() },
+            listOf(formula("=IF(COUNTIF(Movimientos!\$J:\$J;\"USD\")=0;\"\";\"Movimientos en dólares\")")),
+            title.cells,
         )
-        usd.forEach {
-            assertEquals(CellValue.Empty, it.cells[1])
-            assertTrue((it.cells[2] as CellValue.Formula).value.endsWith("\"USD\")"))
-        }
+        val labels = usdRows.first().cells.first() as CellValue.Formula
+        assertTrue(labels.value.startsWith("=IF(\$A$15=\"\";\"\";"))
     }
 
     @Test
-    fun B6_usdResultIsIncomeMinusSavingsAndExpenses() {
-        assertEquals(formula("=SUM(C16:C16)-SUM(C17:C21)"), row("Resultado en dólares", BudgetRowKind.USD_RESULT).cells[2])
+    fun B6_usdBlockListsOnlyCategoriesWithUsdMovements() {
+        assertEquals(
+            formula(
+                "=IF(\$A$15=\"\";\"\";LET(todas;VSTACK(" +
+                    "IFNA(FILTER('Categorías'!\$A$2:\$A;'Categorías'!\$A$2:\$A<>\"\";" +
+                    "COUNTIFS(Movimientos!\$E:\$E;'Categorías'!\$A$2:\$A;Movimientos!\$J:\$J;\"USD\")>0);\"\");" +
+                    "IF(SUMPRODUCT((Movimientos!\$E:\$E=\"\")*(Movimientos!\$J:\$J=\"USD\"))>0;\"Sin categoría\";\"\");" +
+                    "\"Resultado en dólares\");FILTER(todas;todas<>\"\")))",
+            ),
+            usdRows.first().cells.first(),
+        )
+        assertTrue(usdRows.drop(1).all { it.cells.first() == CellValue.Empty })
+        assertEquals("room for the 5 categories, the uncategorized row and the result", 7, usdRows.size)
+    }
+
+    @Test
+    fun B6_usdBlockHasNoBudgetAndItsResultIsIncomeMinusTheRest() {
+        assertTrue(usdRows.all { it.cells[1] == CellValue.Empty })
+        assertEquals(
+            formula(
+                "=SWITCH(\$A16;\"\";\"\";\"Resultado en dólares\";" +
+                    "SUMIFS(Movimientos!\$I:\$I;Movimientos!\$D:\$D;\"Ingreso\";Movimientos!\$C:\$C;B$1;Movimientos!\$J:\$J;\"USD\")-" +
+                    "SUMIFS(Movimientos!\$I:\$I;Movimientos!\$D:\$D;\"<>Ingreso\";Movimientos!\$C:\$C;B$1;Movimientos!\$J:\$J;\"USD\");" +
+                    "\"Sin categoría\";IFNA(SUM(FILTER(Movimientos!\$I:\$I;Movimientos!\$E:\$E=\"\";Movimientos!\$C:\$C=B$1;Movimientos!\$J:\$J=\"USD\"));0);" +
+                    "SUMIFS(Movimientos!\$I:\$I;Movimientos!\$E:\$E;\$A16;Movimientos!\$C:\$C;B$1;Movimientos!\$J:\$J;\"USD\"))",
+            ),
+            usdRows.first().cells[2],
+        )
     }
 
     @Test

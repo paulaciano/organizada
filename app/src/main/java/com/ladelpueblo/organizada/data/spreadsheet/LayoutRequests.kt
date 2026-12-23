@@ -87,6 +87,7 @@ private class BudgetRequests(private val sheetId: Int, private val tab: BudgetTa
         }
         add(columnWidth(sheetId, 0, 1, LABEL_WIDTH))
         add(columnWidth(sheetId, 1, columns, AMOUNT_WIDTH))
+        addAll(usdColors())
         add(warnOnEdit(sheetId, editableRanges()))
     }
 
@@ -98,9 +99,18 @@ private class BudgetRequests(private val sheetId: Int, private val tab: BudgetTa
         BudgetRowKind.UNCATEGORIZED -> number(PESOS)
         BudgetRowKind.RESULT -> filled(PEACH) + BOLD + number(PESOS)
         BudgetRowKind.BLANK -> emptyMap()
-        BudgetRowKind.USD_TITLE -> filled(PINK) + BOLD
-        BudgetRowKind.USD_CATEGORY, BudgetRowKind.USD_UNCATEGORIZED -> number(DOLLARS)
-        BudgetRowKind.USD_RESULT -> filled(PEACH) + BOLD + number(DOLLARS)
+        BudgetRowKind.USD_TITLE -> emptyMap()
+        BudgetRowKind.USD_ROW -> number(DOLLARS)
+    }
+
+    // The USD rows change with the movements, so their colors depend on what they show.
+    private fun usdColors(): List<Json> {
+        val title = tab.rows.indexOfFirst { it.kind == BudgetRowKind.USD_TITLE }
+        val first = title + 1
+        return listOf(
+            colorWhen("=\$A${title + 1}<>\"\"", range(sheetId, title, first, 0, columns), PINK),
+            colorWhen("=\$A${first + 1}=\"$USD_RESULT\"", range(sheetId, first, tab.rows.size, 0, columns), PEACH),
+        )
     }
 
     /** One range per month and run of consecutive editable rows. */
@@ -182,6 +192,14 @@ private fun dropDown(range: Json, options: Options) = request(
         },
         "strict" to true,
         "showCustomUi" to true,
+    ),
+)
+
+private fun colorWhen(formula: String, range: Json, color: String) = request(
+    "addConditionalFormatRule",
+    "rule" to mapOf(
+        "ranges" to listOf(range),
+        "booleanRule" to mapOf("condition" to condition("CUSTOM_FORMULA", listOf(formula)), "format" to filled(color) + BOLD),
     ),
 )
 

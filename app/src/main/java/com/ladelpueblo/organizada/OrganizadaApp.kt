@@ -8,6 +8,7 @@ import com.ladelpueblo.organizada.data.google.DriveAuthorizer
 import com.ladelpueblo.organizada.data.google.GoogleAccess
 import com.ladelpueblo.organizada.data.google.GoogleSpreadsheetGateway
 import com.ladelpueblo.organizada.data.google.UrlConnectionGoogleHttp
+import com.ladelpueblo.organizada.data.local.openLocalDatabase
 import com.ladelpueblo.organizada.data.spreadsheet.SpreadsheetBootstrap
 import com.ladelpueblo.organizada.data.spreadsheet.Variant
 import com.ladelpueblo.organizada.data.spreadsheet.newSpreadsheetLayout
@@ -22,6 +23,7 @@ class AppContainer(context: Context) {
     private val http = UrlConnectionGoogleHttp()
     private val variant = if (BuildConfig.DEBUG) Variant.DEVELOPMENT else Variant.REAL
 
+    val database = openLocalDatabase(context)
     val access: GoogleAccess = DriveAuthorizer(context)
     val accounts: AccountReader = DriveAccountReader(http)
 

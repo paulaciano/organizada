@@ -2,6 +2,14 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+- After the first sign-in, the app opens without a connection.
+
+### Fixed
+- The release build closed as soon as it was opened.
+
 ## [0.1.0] - 2026-12-22
 
 ### Added

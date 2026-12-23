@@ -6,6 +6,8 @@ import com.ladelpueblo.organizada.data.google.Authorization
 import com.ladelpueblo.organizada.data.google.ConsentScreen
 import com.ladelpueblo.organizada.data.google.GoogleAccess
 import com.ladelpueblo.organizada.data.google.GoogleApiException
+import com.ladelpueblo.organizada.data.local.Session
+import com.ladelpueblo.organizada.data.local.SessionDao
 import com.ladelpueblo.organizada.data.spreadsheet.Spreadsheet
 import com.ladelpueblo.organizada.data.spreadsheet.SpreadsheetBootstrap
 import com.ladelpueblo.organizada.data.spreadsheet.SpreadsheetGateway
@@ -28,6 +30,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Before
 import org.junit.Test
@@ -38,6 +41,7 @@ private val SPREADSHEET = Spreadsheet("planilla")
 @OptIn(ExperimentalCoroutinesApi::class)
 class SignInViewModelTest {
     private val google = FakeGoogle()
+    private val sessions = FakeSessions()
 
     @Before
     fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
@@ -60,6 +64,15 @@ class SignInViewModelTest {
     fun A8_opening_withoutConnection_showsWelcomeWithoutError() {
         google.authorize = { throw IOException() }
         assertEquals(SignedOut(), viewModel().state.value)
+    }
+
+    @Test
+    fun A8_opening_afterTheFirstSignIn_worksWithoutConnection() {
+        google.authorize = { Authorization.Granted("token") }
+        viewModel()
+
+        google.authorize = { throw IOException() }
+        assertEquals(SignedIn(EMAIL, SPREADSHEET), viewModel().state.value)
     }
 
     @Test
@@ -154,6 +167,7 @@ class SignInViewModelTest {
         viewModel.signOut()
         assertEquals(SignedOut(), viewModel.state.value)
         assertEquals(listOf(EMAIL), google.revoked)
+        assertNull("Y8", sessions.current)
     }
 
     @Test
@@ -163,13 +177,25 @@ class SignInViewModelTest {
         val viewModel = viewModel()
         viewModel.signOut()
         assertEquals(SignedIn(EMAIL, SPREADSHEET, NO_CONNECTION), viewModel.state.value)
+        assertEquals(Session(EMAIL, SPREADSHEET.id), sessions.current)
     }
 
     private fun viewModel() = SignInViewModel(
         google,
         google,
         SpreadsheetBootstrap(google) { newSpreadsheetLayout(YearMonth.of(2027, 1)) },
+        sessions,
     )
+}
+
+private class FakeSessions : SessionDao() {
+    var current: Session? = null
+
+    override suspend fun current() = current
+    override suspend fun save(session: Session) { current = session }
+    override suspend fun deleteMovements() = Unit
+    override suspend fun deletePendingChanges() = Unit
+    override suspend fun deleteSession() { current = null }
 }
 
 private class FakeGoogle : GoogleAccess, AccountReader, SpreadsheetGateway {

@@ -10,5 +10,6 @@
 | [0006](0006-card-movements-imputed-to-due-month.md) | Card statement movements are imputed to the month the statement is due | Accepted |
 | [0007](0007-distribution-and-google-access.md) | Distribution as an APK; Google consent screen published for any account | Accepted |
 | [0008](0008-no-personal-data-in-repository.md) | No personal data in the repository; synthetic test data and rules kept in the spreadsheet | Accepted |
+| [0009](0009-rules-match-what-was-bought-first.md) | Rules look at what was bought before the merchant | Accepted |
 
 New ADRs use [template.md](template.md). Until the first production release, an ADR is updated in place when its decision changes. After that, an accepted ADR is not edited: a new one supersedes it.

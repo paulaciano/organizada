@@ -26,13 +26,19 @@ One person per spreadsheet. Each user signs in with their own Google account, an
 The user signs in with Google. The first time, the app creates a `Organizada` folder with a `Organizada - Finanzas` spreadsheet inside, with all its tabs, the default categories and payment methods. Reinstalling the app or using it on another phone finds the same spreadsheet, even if it was renamed or moved. See [04-spreadsheet.md](04-spreadsheet.md).
 
 ### Quick entry ("Cargar")
-A form optimized for speed to register expenses, income and savings paid without a credit card (cash, transfer, QR, debit, wallets). The amount field opens with the numeric keyboard; typing the merchant or person suggests known names and fills category, class and detail from the matching Rule. After saving a movement whose merchant had no rule, the app offers to save one.
+A form optimized for speed to register expenses, income and savings paid without a credit card (cash, transfer, QR, debit, wallets). The amount field opens with the numeric keyboard; a refund is typed with a minus sign.
+
+Two optional fields describe the movement: **"¿Qué es?"** (what was bought) and **"¿Dónde o a quién?"** (the merchant or person). What was bought is often what matters: pet food goes to Mascotas wherever it is bought. The app suggests texts it already knows while the user types, and fills category, class and detail from the matching Rule. A checkbox in the same form decides whether to remember the choice for next time.
+
+An amount in dollars stays in dollars; the app never converts it.
+
+A movement entered by mistake can be corrected with the same form, or deleted.
 
 ### Month view ("Mes", home screen)
 For the selected month: income, expenses, savings and the month's result (red if negative); the status of each credit card's statement; Budget vs Real per category grouped as in the spreadsheet, with a progress bar; the USD movements apart, when there are any. The Budget can be changed here, for that month or also for the following ones. While a statement due that month is missing, the screen warns that the Real is not complete yet.
 
 ### Movements
-The list of the selected month, newest first, with filters (category, payment method, class, origin, status) and text search. Any movement can be edited (except its ID) or deleted. Changing the category or class asks whether to change only this movement or also the Rule.
+The list of the selected month, newest first, with filters (category, payment method, class, origin, status) and text search. Any movement can be edited (except its ID) or deleted. Changing the category or class affects only that movement, unless the user also chooses to change the Rule.
 
 ### Statement import ("Importar resumen")
 A clear "Importar resumen" button inside the app opens a PDF from the phone. Supported formats: **BBVA** (Mastercard and Visa) and **Mercado Pago** credit card. The app shows a preview (dates, totals, whether they match the statement's own totals, each line with its proposed category or "To review", the lines that will be ignored) and saves everything together on confirmation. Importing the same statement again never duplicates; replacing it keeps the user's corrections.
@@ -41,7 +47,7 @@ A clear "Importar resumen" button inside the app opens a PDF from the phone. Sup
 Movements the app could not categorize, or that the user flagged. Each can be categorized and marked done; the app offers to save a Rule. Several can be resolved in a row.
 
 ### Rules that learn
-Rules map a merchant pattern to a category, class and usual detail. They live in the **Reglas** tab of the spreadsheet, which comes ready with its columns and drop-down lists, so the user can add or fix rules there directly. They can also be edited in More → Rules, and the app creates new ones as the user categorizes. A new spreadsheet starts with no rules.
+Rules map a text (what was bought, or a merchant or person) to a category, class and usual detail. What was bought is looked at first; statement lines only have a merchant. They live in the **Reglas** tab of the spreadsheet, which comes ready with its columns and drop-down lists, so the user can add or fix rules there directly. They can also be edited in More → Rules, and the app creates new ones as the user categorizes. A new spreadsheet starts with no rules.
 
 ### Pending statement notice
 Each imported statement records the card's next closing date. Once it passes without the new statement imported, the card shows as pending in the Month view.

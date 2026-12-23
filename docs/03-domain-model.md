@@ -5,7 +5,7 @@ Business rules are numbered by area so the code, its tests and the other documen
 | Prefix | Area |
 |---|---|
 | M | Movements |
-| R | Rules (merchant → category) |
+| R | Rules (what was bought, or merchant → category) |
 | S | Statements (PDF import) |
 | P | Pending-statement notice |
 | B | Budget and month view |
@@ -99,28 +99,36 @@ Enumerations:
 - **M1.** Every movement has an ID that is unique and never changes (a random UUID).
 - **M2.** The type comes from the category's group: Ingresos → Ingreso, Ahorro → Ahorro, Fijos and Variables → Gasto.
 - **M3.** The class is independent of the group: an expense in a "Fijos" category can be Puntual, and the other way round.
-- **M4.** Amounts are positive in their natural direction (an expense goes out, income comes in, savings are set aside). A negative amount is a refund or reversal of that type.
-- **M5.** USD amounts stay in USD. They are never converted and never added to ARS totals.
+- **M4.** Amounts are positive in their natural direction (an expense goes out, income comes in, savings are set aside). A negative amount is a refund or reversal of that type: in the entry form it is typed with a minus sign. Example: −15.000 in "Indumentaria y cuidado personal" lowers the Real of that category.
+- **M5.** A movement keeps the currency it was entered in. USD amounts are never converted and never added to ARS totals.
 - **M6.** A manual movement is imputed to the month of its date.
 - **M7.** A movement from a card statement is imputed to the month of the statement's **due date** (when it is paid), whatever its purchase date. Example: a statement that closes on 23 December and is due on 4 January goes to January, including the installment of a September purchase it contains. The movement keeps its real purchase date.
 - **M8.** Status is OK or A revisar. Statement lines with no category and rows with invalid values (see Y6) are A revisar.
 - **M9.** Categories are never deleted, only deactivated. Inactive categories are not offered for new movements; existing movements keep them.
 - **M10.** The entry form does not offer credit cards as payment method: everything paid by credit card comes in only through its statement.
 - **M11.** Deleting a movement asks for confirmation.
-- **M12.** Changing a movement's category or class asks: "only this movement, or also the rule?". "Only this" changes neither the rule nor any other movement. If the merchant has no rule, the option is to create one.
+- **M12.** Changing the category or class of a movement changes neither its rule nor any other movement, unless the user ticks "Cambiar también la regla" (R7).
 - **M13.** A movement can be split into several (same date, merchant, payment method, origin and statement; the parts must add up to the original amount).
+- **M14.** Entering a movement by hand requires an amount other than zero and a category. "¿Qué es?" (saved in Detalle) and "¿Dónde o a quién?" (saved in Comercio o destinatario) are both optional.
+- **M15.** Without a rule, the form proposes class Fijo for categories of the group Fijos and Variable for the rest.
+- **M16.** The form proposes today's date, ARS, and the payment method last used for that type of movement.
 
 ## R — Rules
 
 - **R1. Normalization.** Merchants and rule patterns are compared after normalizing both: lower case, no accents, payment-processor prefixes removed (`MERPAGO*`, `DLO*`, `GOOGLE *`, `CP*` and similar `XXX*` prefixes), embedded USD amounts removed (`USD 19,34`), installment markers removed (`C.03/03`, `11/2`), tokens without letters removed, runs of four or more digits removed, spaces collapsed. Examples: `MERPAGO*LIBRERIA` → `libreria`; `GOOGLE *Claude by Anth USD 19,34` → `claude by anth`; `SUPER CENTRO 387` → `super centro`.
-- **R2. Whole words.** A rule applies when its normalized pattern appears in the normalized merchant as a sequence of whole words: `mate` applies to `merpago*mate` but not to `mateo`.
+- **R2. Whole words.** A rule applies to a text when its normalized pattern appears in the normalized text as a sequence of whole words: `mate` applies to `merpago*mate` but not to `mateo`. The app compares words, not meanings: a rule for `comida mascotas` does not apply to "alimento perros".
 - **R3. Most specific wins.** If several rules apply, the one with more words wins; on a tie, the longer one. Example: `juan perez garcia` wins over `perez`.
-- **R4.** A rule with an empty category sends the movement to A revisar, with the rule's usual detail as suggested detail.
+- **R4.** A rule with an empty category sends a statement line to A revisar, with the rule's usual detail as suggested detail. In the entry form the user chooses the category.
 - **R5.** With no applicable rule, a statement line goes to A revisar with no category.
-- **R6.** Each time a rule is applied to a saved movement, its "times used" increases and "last used" is set to today. Previews do not count.
-- **R7.** After saving a manual movement whose merchant had no rule, the app asks "¿Guardo la regla para la próxima?" (yes by default) with the chosen category and class.
+- **R6.** Each time a saved movement takes its category from a rule, the rule's "times used" increases and "last used" is set to today. Previews and later edits of the movement do not count.
+- **R7. Remembering.** The form has one checkbox, which names what will be remembered: what it is, if the user typed it, otherwise where or to whom. The merchant of a movement that says what it is does not become a rule.
+  - If that text has no rule: "Recordar para la próxima", ticked for a new movement and unticked when editing one. It saves a rule with the chosen category and class.
+  - If it has a rule and the user chose another category or class: "Cambiar también la regla", unticked.
+  - If the rules already give the chosen category and class, or both texts are empty, there is no checkbox.
 - **R8.** Rules live in the Reglas tab. A new spreadsheet has the tab ready (headers, drop-down lists for Categoría and Clase) and no rules. Rules can be added or edited in the tab by hand or in the app; a rule typed by hand with an unknown category or class is shown in More → Rules as needing a fix and is not applied.
 - **R9.** Patterns are unique after normalization (R1): saving a rule whose pattern already exists updates that rule.
+- **R10. What before where.** Rules are looked up first in what it is, and only if none applies, in the merchant. Example: with rules `regalo` → Regalos and `super centro` → Supermercado, a "Regalo" bought at "Super Centro" goes to Regalos. Statement lines only have a merchant.
+- **R11.** While the user types, the form suggests rule patterns in both fields and, in "¿Qué es?", also the details used before. Merchants without a rule are not suggested. Choosing a suggestion fills in the category and class, and the rule's usual detail if "¿Qué es?" is empty. A detail filled in by a rule does not count as typed by the user (R7).
 
 ## S — Statements
 
@@ -166,16 +174,18 @@ Enumerations:
 - **Y4.** Conflicts: if a row has a local change still waiting to be uploaded, the local change wins; otherwise the spreadsheet wins.
 - **Y5.** A row added by hand in the spreadsheet without an ID gets one from the app.
 - **Y6.** A row with an invalid value (unknown category, unparseable amount or date, unknown payment method) is shown in A revisar with the reason, instead of failing.
-- **Y7.** The app reads the spreadsheet when it opens, after uploading changes, and on "Sincronizar ahora".
+- **Y7.** The app reads the spreadsheet when it opens, after uploading changes, and on "Sincronizar ahora". Rules and corrections typed there are used from then on.
 - **Y8.** Signing out deletes all local data. If changes are still waiting to be uploaded, the app warns and asks for confirmation first.
+- **Y9.** Uploading a change again after an interruption never duplicates a movement.
 
 ## A — Account and spreadsheet
 
 - **A1.** The first sign-in creates the `Organizada` folder and the `Organizada - Finanzas` spreadsheet with all tabs, the default categories and payment methods, and no rules.
-- **A2.** The app finds its existing spreadsheet by a hidden marker, even if it was renamed or moved, and never creates a second one. A spreadsheet in the trash counts as not found.
+- **A2.** The app finds its existing spreadsheet by a hidden marker, even if it was renamed or moved, and never creates a second one. A spreadsheet in the trash counts as not found (see A9 if the phone was already using it).
 - **A3.** The development variant uses its own folder and spreadsheet (`Organizada (dev)`).
 - **A4.** The spreadsheet warns before a hand edit, but allows it. There is no warning where the user is expected to write: the Reglas tab and the Budget cells of Presupuesto.
 - **A5.** The spreadsheet uses Argentine formats (`$ 1.234`, `dd/mm/aaaa`) and the Argentina time zone.
 - **A6.** If creating the spreadsheet is interrupted, trying again completes the same one instead of creating another.
 - **A7.** If the user does not grant access to Drive, the app explains why it needs it and offers to try again.
-- **A8.** The first sign-in needs a connection. Without one, the app says so and offers to try again.
+- **A8.** The first sign-in needs a connection. Without one, the app says so and offers to try again. After that, the app opens and works without a connection (Y1).
+- **A9.** If the spreadsheet a phone was using is deleted or in the trash, the app says so and lets the user restore it from the trash or start again with a new, empty one. It never replaces it without asking.

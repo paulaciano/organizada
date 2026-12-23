@@ -26,8 +26,8 @@ One row per movement. Key: `ID`.
 | Tipo | Gasto / Ingreso / Ahorro (M2) |
 | Categoría | A name from Categorías, or empty |
 | Clase | Fijo / Variable / Puntual / Cuota |
-| Detalle | Free text, optional |
-| Comercio o destinatario | As in the statement, or as typed |
+| Detalle | What it is ("¿Qué es?" in the form). Free text, optional |
+| Comercio o destinatario | Where or to whom: as in the statement, or as typed. Optional for manual movements |
 | Monto | Number, shown without a currency symbol; negative = refund (M4) |
 | Moneda | ARS / USD (M5) |
 | Medio de pago | A name from Medios de pago |
@@ -52,7 +52,7 @@ Default categories, in this order:
 "Impuestos y comisiones" is required by statement import (S6, S7) and cannot be deactivated.
 
 ### Reglas
-Key: `Patrón`. Columns: Patrón · Categoría · Clase · Qué suele ser · Veces usada · Última vez. Empty in a new spreadsheet, ready to be filled by hand or from the app (R8): Categoría and Clase have drop-down lists, and the header row carries a note explaining each column.
+Key: `Patrón`, a text to look for in Detalle or in Comercio o destinatario (R10). Columns: Patrón · Categoría · Clase · Qué suele ser · Veces usada · Última vez. Empty in a new spreadsheet, ready to be filled by hand or from the app (R8): Categoría and Clase have drop-down lists, and the header row carries a note explaining each column.
 
 ### Medios de pago
 Key: `Nombre`. Columns: Nombre · Tipo · Formato de resumen (credit only: BBVA / Mercado Pago) · Activo (Sí / No).

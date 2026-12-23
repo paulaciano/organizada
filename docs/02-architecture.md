@@ -36,7 +36,7 @@ flowchart LR
 | Layer | Responsibility | Depends on |
 |---|---|---|
 | `ui` | Screens (Month, Movements, Entry, To review, More, Import), navigation, ViewModels | `domain`, `data` |
-| `domain` | Business rules with no Android dependency: merchant normalization and rule matching, imputed month, statement parsing from extracted text, totals checks, budget and result math, pending-statement logic | nothing |
+| `domain` | Business rules with no Android dependency: text normalization and rule matching, imputed month, statement parsing from extracted text, totals checks, budget and result math, pending-statement logic | nothing |
 | `data` | Room database and DAOs, outbox, repositories, Sheets/Drive gateway, spreadsheet layout and bootstrap, PDF text extraction | `domain` |
 | `sync` | WorkManager worker: push outbox, then pull | `data` |
 
@@ -71,6 +71,8 @@ PDF → text extraction (on the phone) → format detection → parser → total
 
 ## Sign-in
 Choosing the account and granting access to Drive are a single step: the app asks `AuthorizationClient` for the `drive.file` scope and gets an access token. The account's email, shown to the user, comes from the Drive API (`about.get`), so no profile scope is needed. When the app opens it asks again without showing anything; if access is still granted, the user goes straight in. A token rejected by Google is dropped from the cache and requested once more.
+
+Once a phone has signed in, the app opens from the local copy without waiting for Google, so it also opens offline. The sync worker asks for the token on its own; if access is no longer granted, changes stay in the queue and the app asks the user to sign in again.
 
 ## Spreadsheet bootstrap
 After signing in the app looks for its spreadsheet by a hidden marker (Drive `appProperties`). If there is none, it creates it in two steps:

@@ -14,11 +14,14 @@ import com.ladelpueblo.organizada.data.google.Authorization
 import com.ladelpueblo.organizada.data.google.ConsentScreen
 import com.ladelpueblo.organizada.data.google.GoogleAccess
 import com.ladelpueblo.organizada.data.google.GoogleApiException
+import com.ladelpueblo.organizada.data.local.Session
+import com.ladelpueblo.organizada.data.local.SessionDao
 import com.ladelpueblo.organizada.data.spreadsheet.Spreadsheet
 import com.ladelpueblo.organizada.data.spreadsheet.SpreadsheetBootstrap
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,6 +29,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 sealed interface SignInState {
     data object Loading : SignInState
@@ -44,6 +48,7 @@ class SignInViewModel(
     private val access: GoogleAccess,
     private val accounts: AccountReader,
     private val bootstrap: SpreadsheetBootstrap,
+    private val sessions: SessionDao,
     private val logFailure: (Exception) -> Unit = {},
 ) : ViewModel() {
     private val _state = MutableStateFlow<SignInState>(SignInState.Loading)
@@ -59,6 +64,8 @@ class SignInViewModel(
         var hasAccess = false
         // Until access is confirmed nobody has asked for anything, so a failure just leaves the welcome screen.
         start(onProblem = { SignInState.SignedOut(it.takeIf { hasAccess }) }) {
+            // Without asking Google, so it also opens offline (A8).
+            sessions.current()?.let { return@start SignInState.SignedIn(it.email, Spreadsheet(it.spreadsheetId)) }
             when (val result = access.authorize()) {
                 is Authorization.Granted -> {
                     hasAccess = true
@@ -76,7 +83,11 @@ class SignInViewModel(
     fun signOut() {
         val current = _state.value as? SignInState.SignedIn ?: return
         start(onProblem = { current.copy(problem = it) }) {
-            access.revoke(current.email)
+            // Closing the screen halfway must not leave the data on the phone without access to it (Y8).
+            withContext(NonCancellable) {
+                access.revoke(current.email)
+                sessions.deleteEverything()
+            }
             SignInState.SignedOut()
         }
     }
@@ -107,6 +118,7 @@ class SignInViewModel(
     private suspend fun open(token: String): SignInState {
         val email = accounts.email(token)
         val spreadsheet = bootstrap.findOrCreate(token, onCreating = { _state.value = SignInState.CreatingSpreadsheet })
+        sessions.save(Session(email, spreadsheet.id))
         return SignInState.SignedIn(email, spreadsheet)
     }
 
@@ -139,6 +151,7 @@ class SignInViewModel(
                     access = container.access,
                     accounts = container.accounts,
                     bootstrap = container.bootstrap,
+                    sessions = container.database.session(),
                     logFailure = { if (BuildConfig.DEBUG) Log.w("SignIn", "Sign-in failed", it) },
                 )
             }

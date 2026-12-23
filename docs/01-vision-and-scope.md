@@ -29,7 +29,7 @@ The user signs in with Google. The first time, the app creates a `Organizada` fo
 A form optimized for speed to register expenses, income and savings paid without a credit card (cash, transfer, QR, debit, wallets). The amount field opens with the numeric keyboard; typing the merchant or person suggests known names and fills category, class and detail from the matching Rule. After saving a movement whose merchant had no rule, the app offers to save one.
 
 ### Month view ("Mes", home screen)
-For the selected month: income, expenses, savings and the month's result (red if negative); the status of each credit card's statement; Budget vs Real per category grouped as in the spreadsheet, with a progress bar; the USD movements apart. The Budget can be changed here, for that month or also for the following ones. While a statement due that month is missing, the screen warns that the Real is not complete yet.
+For the selected month: income, expenses, savings and the month's result (red if negative); the status of each credit card's statement; Budget vs Real per category grouped as in the spreadsheet, with a progress bar; the USD movements apart, when there are any. The Budget can be changed here, for that month or also for the following ones. While a statement due that month is missing, the screen warns that the Real is not complete yet.
 
 ### Movements
 The list of the selected month, newest first, with filters (category, payment method, class, origin, status) and text search. Any movement can be edited (except its ID) or deleted. Changing the category or class asks whether to change only this movement or also the Rule.

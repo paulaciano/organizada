@@ -1,0 +1,18 @@
+# Changelog
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## [0.1.0] - 2026-12-22
+
+### Added
+- Sign in with Google and grant access to Drive in a single step, limited to the files the app creates.
+- The app creates the `Organizada - Finanzas` spreadsheet in the user's Drive, or finds the existing one: tabs, drop-down lists, warnings before a hand edit, and default categories and payment methods.
+- Presupuesto tab: Budget and Real per category and month, with the month's result. USD movements are shown apart, only when there are any.
+- Screen with a button to open the spreadsheet, the account and sign out.
+- Clear messages, with a retry, when there is no connection or access is not granted.
+- Development variant, "Organizada Dev", with its own folder and spreadsheet.
+- Documentation, architecture decision records and local setup guide.
+
+### Security
+- Access is limited to the `drive.file` scope. There is no server, no analytics and no Android backup of the app's data.
+- Signing out removes the app's access from the Google account.

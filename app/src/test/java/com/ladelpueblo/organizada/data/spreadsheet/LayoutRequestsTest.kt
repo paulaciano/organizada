@@ -57,6 +57,16 @@ class LayoutRequestsTest {
     }
 
     @Test
+    fun B6_usdRowsAreColoredOnlyWhenTheyShowSomething() {
+        val rules = all("addConditionalFormatRule").map { it["rule"] as Json }
+        val formulas = rules.map { rule ->
+            val condition = (rule["booleanRule"] as Json)["condition"] as Json
+            (condition["values"] as List<Json>).single()["userEnteredValue"]
+        }
+        assertEquals(listOf("=\$A35<>\"\"", "=\$A36=\"Resultado en dólares\""), formulas)
+    }
+
+    @Test
     fun A6_marksTheSpreadsheetAsCompleteInTheSameBatch() {
         val metadata = all("createDeveloperMetadata").single()["developerMetadata"] as Json
         assertEquals(COMPLETE_MARKER, metadata["metadataKey"])

@@ -49,7 +49,7 @@ data class DataTab(
 const val YES = "Sí"
 const val NO = "No"
 
-private const val CATEGORIES = "Categorías"
+internal const val CATEGORIES = "Categorías"
 private const val PAYMENT_METHODS = "Medios de pago"
 
 private fun options(values: List<Labeled>) = Options.Fixed(values.map { it.label })

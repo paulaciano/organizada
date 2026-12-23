@@ -6,7 +6,7 @@ import com.ladelpueblo.organizada.domain.Currency
 import com.ladelpueblo.organizada.domain.MovementType
 import java.time.YearMonth
 
-enum class BudgetRowKind { MONTHS, HEADER, GROUP, CATEGORY, UNCATEGORIZED, RESULT, BLANK, USD_TITLE, USD_CATEGORY, USD_UNCATEGORIZED, USD_RESULT }
+enum class BudgetRowKind { MONTHS, HEADER, GROUP, CATEGORY, UNCATEGORIZED, RESULT, BLANK, USD_TITLE, USD_ROW }
 
 data class BudgetRow(
     val kind: BudgetRowKind,
@@ -28,6 +28,8 @@ data class BudgetTab(val rows: List<BudgetRow>) {
 
 const val BUDGET_MONTHS = 12
 const val UNCATEGORIZED = "Sin categoría"
+const val USD_TITLE = "Movimientos en dólares"
+const val USD_RESULT = "Resultado en dólares"
 const val RESULT_NOTE = "Si da negativo, es lo que ese mes sale de tus ahorros o inversiones."
 
 /** The reading tab: one row per category and a Budget/Real pair of columns per month (B1). */
@@ -50,7 +52,7 @@ private class BudgetTabBuilder(private val firstMonth: YearMonth, private val mo
         addResult(groupRows, uncategorizedRow)
 
         rows += BudgetRow(BudgetRowKind.BLANK, emptyList())
-        addUsdBlock(categories)
+        addUsdBlock(categories.size)
         return BudgetTab(rows)
     }
 
@@ -83,22 +85,40 @@ private class BudgetTabBuilder(private val firstMonth: YearMonth, private val mo
         addRow(BudgetRowKind.RESULT, "Resultado del mes", { result(budgetColumn(it)) }, { result(realColumn(it)) }, RESULT_NOTE)
     }
 
-    private fun addUsdBlock(categories: List<Category>) {
-        rows += BudgetRow(BudgetRowKind.USD_TITLE, listOf(CellValue.Text("Movimientos en dólares")))
-        val (income, others) = categories.partition { it.group.type == MovementType.INCOME }
-        val first = nextRow
-        val firstOther = first + income.size
-        (income + others).forEach { category ->
+    /** Blank until there are USD movements; then it lists only the categories that have any (B6). */
+    private fun addUsdBlock(categoryCount: Int) {
+        val titleRow = nextRow
+        rows += BudgetRow(
+            BudgetRowKind.USD_TITLE,
+            listOf(CellValue.Formula("=IF(COUNTIF($currencies;\"$USD\")=0;\"\";\"$USD_TITLE\")")),
+        )
+        // The first cell fills the ones below, so there is room for every category, the uncategorized row and the result.
+        repeat(categoryCount + 2) { index ->
+            val label = if (index == 0) usdLabels(titleRow) else CellValue.Empty
             val row = nextRow
-            addRow(BudgetRowKind.USD_CATEGORY, category.name, { CellValue.Empty }, { categorized(it, row, Currency.USD) })
+            val cells = (0 until months).flatMap { listOf(CellValue.Empty, usdReal(it, row)) }
+            rows += BudgetRow(BudgetRowKind.USD_ROW, listOf(label) + cells)
         }
-        val last = nextRow
-        addRow(BudgetRowKind.USD_UNCATEGORIZED, UNCATEGORIZED, { CellValue.Empty }, { uncategorized(it, Currency.USD) })
-        addRow(BudgetRowKind.USD_RESULT, "Resultado en dólares", { CellValue.Empty }, {
-            val column = realColumn(it)
-            val incomeSum = if (income.isEmpty()) "" else "SUM($column$first:$column${firstOther - 1})"
-            CellValue.Formula("=$incomeSum-SUM($column$firstOther:$column$last)")
-        })
+    }
+
+    private fun usdLabels(titleRow: Int): CellValue {
+        val withMovements = "FILTER($listedCategories;$listedCategories<>\"\";" +
+            "COUNTIFS($categoryNames;$listedCategories;$currencies;\"$USD\")>0)"
+        val uncategorized = "IF(SUMPRODUCT(($categoryNames=\"\")*($currencies=\"$USD\"))>0;\"$UNCATEGORIZED\";\"\")"
+        return CellValue.Formula(
+            "=IF(\$A\$$titleRow=\"\";\"\";LET(todas;VSTACK(IFNA($withMovements;\"\");$uncategorized;\"$USD_RESULT\");" +
+                "FILTER(todas;todas<>\"\")))",
+        )
+    }
+
+    private fun usdReal(month: Int, row: Int): CellValue {
+        val inMonth = "$movementMonths;${monthCell(month)};$currencies;\"$USD\""
+        val income = MovementType.INCOME.label
+        val result = "SUMIFS($amounts;$types;\"$income\";$inMonth)-SUMIFS($amounts;$types;\"<>$income\";$inMonth)"
+        return CellValue.Formula(
+            "=SWITCH(\$A$row;\"\";\"\";\"$USD_RESULT\";$result;" +
+                "\"$UNCATEGORIZED\";${uncategorizedSum(month, Currency.USD)};${categorySum(month, row, Currency.USD)})",
+        )
     }
 
     private fun addRow(
@@ -112,14 +132,16 @@ private class BudgetTabBuilder(private val firstMonth: YearMonth, private val mo
         rows += BudgetRow(kind, listOf(if (label.isEmpty()) CellValue.Empty else CellValue.Text(label)) + cells, note)
     }
 
-    private fun categorized(month: Int, row: Int, currency: Currency) = CellValue.Formula(
-        "=SUMIFS($amounts;$categoryNames;\$A$row;$movementMonths;${monthCell(month)};$currencies;\"${currency.label}\")",
-    )
+    private fun categorized(month: Int, row: Int, currency: Currency) = CellValue.Formula("=" + categorySum(month, row, currency))
+
+    private fun uncategorized(month: Int, currency: Currency) = CellValue.Formula("=" + uncategorizedSum(month, currency))
+
+    private fun categorySum(month: Int, row: Int, currency: Currency) =
+        "SUMIFS($amounts;$categoryNames;\$A$row;$movementMonths;${monthCell(month)};$currencies;\"${currency.label}\")"
 
     // FILTER instead of SUMIFS because it compares blank cells reliably; it gives #N/A when nothing matches.
-    private fun uncategorized(month: Int, currency: Currency) = CellValue.Formula(
-        "=IFNA(SUM(FILTER($amounts;$categoryNames=\"\";$movementMonths=${monthCell(month)};$currencies=\"${currency.label}\"));0)",
-    )
+    private fun uncategorizedSum(month: Int, currency: Currency) =
+        "IFNA(SUM(FILTER($amounts;$categoryNames=\"\";$movementMonths=${monthCell(month)};$currencies=\"${currency.label}\"));0)"
 
     private fun budgetColumn(month: Int) = columnLetter(1 + month * 2)
     private fun realColumn(month: Int) = columnLetter(2 + month * 2)
@@ -130,5 +152,8 @@ private class BudgetTabBuilder(private val firstMonth: YearMonth, private val mo
         val categoryNames = movementsTab.columnReference("Categoría")
         val movementMonths = movementsTab.columnReference("Mes")
         val currencies = movementsTab.columnReference("Moneda")
+        val types = movementsTab.columnReference("Tipo")
+        val listedCategories = "'$CATEGORIES'!\$A\$2:\$A"
+        val USD = Currency.USD.label
     }
 }

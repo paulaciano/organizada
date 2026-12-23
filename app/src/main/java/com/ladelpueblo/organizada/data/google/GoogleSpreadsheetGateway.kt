@@ -11,8 +11,8 @@ import java.net.URLEncoder
 import org.json.JSONArray
 import org.json.JSONObject
 
-private const val FILES_URL = "https://www.googleapis.com/drive/v3/files"
-private const val SHEETS_URL = "https://sheets.googleapis.com/v4/spreadsheets"
+internal const val FILES_URL = "https://www.googleapis.com/drive/v3/files"
+internal const val SHEETS_URL = "https://sheets.googleapis.com/v4/spreadsheets"
 
 internal enum class Kind(val marker: String, val mimeType: String) {
     FOLDER("carpeta", "application/vnd.google-apps.folder"),
@@ -60,4 +60,4 @@ internal fun searchQuery(kind: Kind, variant: Variant): String =
     (markers(kind, variant).map { (key, value) -> "appProperties has { key='$key' and value='$value' }" } + "trashed=false")
         .joinToString(" and ")
 
-private fun JSONArray?.objects(): List<JSONObject> = if (this == null) emptyList() else List(length(), ::getJSONObject)
+internal fun JSONArray?.objects(): List<JSONObject> = if (this == null) emptyList() else List(length(), ::getJSONObject)

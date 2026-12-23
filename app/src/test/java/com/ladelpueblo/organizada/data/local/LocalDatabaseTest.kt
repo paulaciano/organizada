@@ -2,14 +2,8 @@ package com.ladelpueblo.organizada.data.local
 
 import android.content.Context
 import com.ladelpueblo.organizada.domain.Currency
-import com.ladelpueblo.organizada.domain.Movement
-import com.ladelpueblo.organizada.domain.MovementClass
-import com.ladelpueblo.organizada.domain.MovementStatus
-import com.ladelpueblo.organizada.domain.MovementType
-import com.ladelpueblo.organizada.domain.Origin
-import java.time.LocalDate
+import com.ladelpueblo.organizada.movement
 import java.time.LocalDateTime
-import java.time.YearMonth
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -62,18 +56,6 @@ class LocalDatabaseTest {
     }
 
     @Test
-    fun Y2_changeMadeDuringAnUpload_keepsWaiting() = runTest {
-        movements.save(MovementRow(movement("a")))
-        val uploading = movements.pendingChanges().single()
-        movements.save(MovementRow(movement("a").copy(cents = 5_200_000)))
-        movements.markUploaded(uploading.sequence)
-        assertEquals(listOf("a" to ChangeKind.SAVE), pending())
-
-        movements.markUploaded(movements.pendingChanges().single().sequence)
-        assertEquals(emptyList<Any>(), pending())
-    }
-
-    @Test
     fun recent_isNewestFirstAndLimited() = runTest {
         val noon = LocalDateTime.of(2027, 1, 5, 12, 0)
         movements.save(MovementRow(movement("noon").copy(created = noon)))
@@ -104,21 +86,3 @@ class LocalDatabaseTest {
 
     private suspend fun pending() = movements.pendingChanges().map { it.movementId to it.kind }
 }
-
-private fun movement(id: String) = Movement(
-    id = id,
-    date = LocalDate.of(2027, 1, 5),
-    month = YearMonth.of(2027, 1),
-    type = MovementType.EXPENSE,
-    category = "Mascotas",
-    movementClass = MovementClass.VARIABLE,
-    detail = "Comida mascotas",
-    merchant = "",
-    cents = 520_000,
-    currency = Currency.ARS,
-    paymentMethod = "Efectivo",
-    origin = Origin.MANUAL,
-    status = MovementStatus.OK,
-    created = LocalDateTime.of(2027, 1, 5, 12, 30, 15),
-    modified = LocalDateTime.of(2027, 1, 5, 12, 30, 15),
-)

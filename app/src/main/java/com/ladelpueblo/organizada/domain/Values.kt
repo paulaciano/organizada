@@ -25,6 +25,10 @@ enum class CategoryGroup(override val label: String, val type: MovementType) : L
     VARIABLE("Variables", MovementType.EXPENSE),
 }
 
+/** What is proposed when no rule says otherwise (M15). */
+fun defaultClass(group: CategoryGroup?): MovementClass =
+    if (group == CategoryGroup.FIXED) MovementClass.FIXED else MovementClass.VARIABLE
+
 enum class Currency(override val label: String) : Labeled {
     ARS("ARS"),
     USD("USD"),

@@ -18,6 +18,8 @@ import kotlinx.coroutines.tasks.await
 
 private const val DRIVE_FILE_SCOPE = "https://www.googleapis.com/auth/drive.file"
 
+private const val GOOGLE_ACCOUNT = "com.google"
+
 private val scopes = listOf(Scope(DRIVE_FILE_SCOPE))
 
 class PendingIntentScreen(val pendingIntent: PendingIntent) : ConsentScreen
@@ -26,11 +28,12 @@ class DriveAuthorizer(context: Context) : GoogleAccess {
     private val network = context.getSystemService(ConnectivityManager::class.java)
     private val client = Identity.getAuthorizationClient(context)
 
-    override suspend fun authorize(): Authorization = deniedIfCanceled {
+    override suspend fun authorize(email: String?): Authorization = deniedIfCanceled {
         // Offline, Google shows its own error screen and then reports it as a cancellation.
         requireConnection()
         val request = AuthorizationRequest.builder()
             .setRequestedScopes(scopes)
+            .apply { if (email != null) setAccount(Account(email, GOOGLE_ACCOUNT)) }
             .build()
         client.authorize(request).await().toAuthorization()
     }
@@ -47,7 +50,7 @@ class DriveAuthorizer(context: Context) : GoogleAccess {
     override suspend fun revoke(email: String) {
         requireConnection()
         val request = RevokeAccessRequest.builder()
-            .setAccount(Account(email, "com.google"))
+            .setAccount(Account(email, GOOGLE_ACCOUNT))
             .setScopes(scopes)
             .build()
         translatingNetworkErrors { client.revokeAccess(request).await() }
@@ -71,7 +74,12 @@ class DriveAuthorizer(context: Context) : GoogleAccess {
 internal inline fun deniedIfCanceled(block: () -> Authorization): Authorization = try {
     translatingNetworkErrors(block)
 } catch (e: ApiException) {
-    if (e.statusCode == CommonStatusCodes.CANCELED) Authorization.Denied else throw e
+    when (e.statusCode) {
+        CommonStatusCodes.CANCELED -> Authorization.Denied
+        // The account was removed from the phone.
+        CommonStatusCodes.INVALID_ACCOUNT, CommonStatusCodes.SIGN_IN_REQUIRED -> Authorization.Denied
+        else -> throw e
+    }
 }
 
 /** The rest of the app only knows [IOException] as "no connection". */

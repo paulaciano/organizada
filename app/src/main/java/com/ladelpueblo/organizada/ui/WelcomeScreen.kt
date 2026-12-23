@@ -17,7 +17,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,9 +38,17 @@ import androidx.compose.ui.unit.dp
 import com.ladelpueblo.organizada.R
 import com.ladelpueblo.organizada.ui.signin.SignInProblem
 import com.ladelpueblo.organizada.ui.signin.SignInState
+import com.ladelpueblo.organizada.ui.signin.SyncState
 
 @Composable
-fun WelcomeScreen(state: SignInState, onSignIn: () -> Unit, onSignOut: () -> Unit) {
+fun WelcomeScreen(
+    state: SignInState,
+    sync: SyncState,
+    onSignIn: () -> Unit,
+    onSignOut: () -> Unit,
+    onSync: () -> Unit,
+    onStartOver: () -> Unit,
+) {
     val browser = LocalUriHandler.current
     var linkFailed by rememberSaveable { mutableStateOf(false) }
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -71,13 +78,14 @@ fun WelcomeScreen(state: SignInState, onSignIn: () -> Unit, onSignOut: () -> Uni
                 val description = stringResource(R.string.sign_in_loading)
                 CircularProgressIndicator(Modifier.semantics { contentDescription = description })
             }
-            StatusMessages(state, linkFailed)
+            StatusMessages(state, sync, linkFailed)
             when (state) {
                 SignInState.Loading, SignInState.CreatingSpreadsheet -> Unit
                 is SignInState.SignedOut -> Button(onClick = onSignIn) {
                     Text(stringResource(if (state.problem == null) R.string.sign_in else R.string.sign_in_again))
                 }
                 is SignInState.SignedIn -> {
+                    SyncActions(sync.status?.problem, onSignIn, onSync, onStartOver)
                     Button(onClick = { linkFailed = !browser.tryToOpen(state.spreadsheet.url) }) {
                         Text(stringResource(R.string.open_spreadsheet))
                     }
@@ -86,9 +94,7 @@ fun WelcomeScreen(state: SignInState, onSignIn: () -> Unit, onSignOut: () -> Uni
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
                     )
-                    TextButton(onClick = onSignOut) {
-                        Text(stringResource(R.string.sign_out))
-                    }
+                    SignOutButton(sync.pending, onSignOut)
                 }
             }
         }
@@ -97,7 +103,7 @@ fun WelcomeScreen(state: SignInState, onSignIn: () -> Unit, onSignOut: () -> Uni
 
 /** Always present, so screen readers announce each new message. */
 @Composable
-private fun StatusMessages(state: SignInState, linkFailed: Boolean) = Column(
+private fun StatusMessages(state: SignInState, sync: SyncState, linkFailed: Boolean) = Column(
     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
     horizontalAlignment = Alignment.CenterHorizontally,
     verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -107,7 +113,10 @@ private fun StatusMessages(state: SignInState, linkFailed: Boolean) = Column(
         SignInState.CreatingSpreadsheet -> Text(stringResource(R.string.creating_spreadsheet), textAlign = TextAlign.Center)
         is SignInState.SignedOut -> state.problem?.let { ProblemText(it.message) }
         is SignInState.SignedIn -> {
-            Text(stringResource(R.string.spreadsheet_ready), style = MaterialTheme.typography.titleLarge)
+            if (sync.status?.problem == null) {
+                Text(stringResource(R.string.spreadsheet_ready), style = MaterialTheme.typography.titleLarge)
+            }
+            SyncMessages(sync)
             state.problem?.let { ProblemText(it.message) }
             if (linkFailed) ProblemText(R.string.problem_cannot_open)
         }
@@ -115,8 +124,11 @@ private fun StatusMessages(state: SignInState, linkFailed: Boolean) = Column(
 }
 
 @Composable
-private fun ProblemText(@StringRes message: Int) = Text(
-    stringResource(message),
+internal fun ProblemText(@StringRes message: Int) = ProblemText(stringResource(message))
+
+@Composable
+internal fun ProblemText(message: String) = Text(
+    message,
     color = MaterialTheme.colorScheme.error,
     textAlign = TextAlign.Center,
 )

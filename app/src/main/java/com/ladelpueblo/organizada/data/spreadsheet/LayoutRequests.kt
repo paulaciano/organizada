@@ -1,8 +1,5 @@
 package com.ladelpueblo.organizada.data.spreadsheet
 
-import java.time.LocalDate
-import java.time.temporal.ChronoUnit
-
 typealias Json = Map<String, Any>
 
 const val COMPLETE_MARKER = "organizada-completa"
@@ -233,6 +230,3 @@ private fun cell(value: CellValue, format: Json = emptyMap(), note: String? = nu
     if (format.isNotEmpty()) put("userEnteredFormat", format)
     note?.let { put("note", it) }
 }
-
-/** Spreadsheets store dates as days since 30 December 1899. */
-internal fun serialDate(date: LocalDate): Long = ChronoUnit.DAYS.between(LocalDate.of(1899, 12, 30), date)

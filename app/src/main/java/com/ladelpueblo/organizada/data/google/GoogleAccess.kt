@@ -3,8 +3,11 @@ package com.ladelpueblo.organizada.data.google
 import android.content.Intent
 
 interface GoogleAccess {
-    /** Never shows anything: when the user has to decide, returns [Authorization.ConsentNeeded]. */
-    suspend fun authorize(): Authorization
+    /**
+     * Never shows anything: when the user has to decide, returns [Authorization.ConsentNeeded].
+     * With an [email], only for that account.
+     */
+    suspend fun authorize(email: String? = null): Authorization
 
     suspend fun finishConsent(result: Intent?): Authorization
 

@@ -6,6 +6,7 @@ import com.ladelpueblo.organizada.data.spreadsheet.MissingPartException
 import com.ladelpueblo.organizada.data.spreadsheet.RowChange
 import com.ladelpueblo.organizada.data.spreadsheet.SheetTab
 import com.ladelpueblo.organizada.data.spreadsheet.SheetTables
+import com.ladelpueblo.organizada.data.spreadsheet.TabChanges
 import com.ladelpueblo.organizada.data.spreadsheet.sheetTab
 import java.net.URLEncoder
 import org.json.JSONArray
@@ -32,11 +33,11 @@ class GoogleSheetTables(private val http: GoogleHttp) : SheetTables {
         }
     }
 
-    override suspend fun write(token: String, spreadsheetId: String, tab: SheetTab, changes: List<RowChange>) {
+    override suspend fun write(token: String, spreadsheetId: String, changes: List<TabChanges>) {
         http.post(
             token,
             "$SHEETS_URL/$spreadsheetId:batchUpdate?fields=spreadsheetId",
-            mapOf("requests" to rowRequests(tab, changes)),
+            mapOf("requests" to changes.flatMap { rowRequests(it.tab, it.rows) }),
         )
     }
 }

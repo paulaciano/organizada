@@ -13,8 +13,8 @@ interface SheetTables {
     /** @throws MissingPartException if a tab or a column was removed or renamed. */
     suspend fun read(token: String, spreadsheetId: String, tabs: List<DataTab>): List<SheetTab>
 
-    /** All or nothing. */
-    suspend fun write(token: String, spreadsheetId: String, tab: SheetTab, changes: List<RowChange>)
+    /** All or nothing, for all the tabs. */
+    suspend fun write(token: String, spreadsheetId: String, changes: List<TabChanges>)
 }
 
 class MissingPartException(val part: String) : Exception("Missing in the spreadsheet: $part")
@@ -25,6 +25,8 @@ typealias Cells = Map<String, Any?>
 class SheetRow(val index: Int, val cells: Cells)
 
 class SheetTab(val name: String, val sheetId: Int, val columns: Map<String, Int>, val rows: List<SheetRow>)
+
+class TabChanges(val tab: SheetTab, val rows: List<RowChange>)
 
 sealed interface RowChange {
     /** Only touches the given columns. */

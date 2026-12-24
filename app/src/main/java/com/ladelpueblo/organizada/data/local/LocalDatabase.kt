@@ -13,18 +13,20 @@ import androidx.room3.ColumnTypeConverters
 import androidx.room3.Upsert
 import androidx.sqlite.driver.AndroidSQLiteDriver
 import com.ladelpueblo.organizada.domain.Movement
+import com.ladelpueblo.organizada.domain.Rule
 import kotlinx.coroutines.flow.Flow
 
 @Database(
     entities = [
         MovementRow::class,
+        RuleRow::class,
         PendingChange::class,
         Session::class,
         CategoryRow::class,
         PaymentMethodRow::class,
         SyncStatus::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = false,
 )
 @ColumnTypeConverters(DateConverters::class)
@@ -51,26 +53,44 @@ abstract class MovementDao {
     @Query("SELECT * FROM pending_changes ORDER BY sequence")
     abstract suspend fun pendingChanges(): List<PendingChange>
 
-    @Query("SELECT COUNT(*) FROM pending_changes")
+    /** Rules are not counted: they always change together with a movement. */
+    @Query("SELECT COUNT(*) FROM pending_changes WHERE target = 'MOVEMENT'")
     abstract fun pendingCount(): Flow<Int>
 
     @Query("SELECT * FROM movements WHERE id = :id")
     abstract suspend fun byId(id: String): MovementRow?
 
+    @Query("SELECT * FROM rules")
+    abstract fun rules(): Flow<List<RuleRow>>
+
+    @Query("SELECT * FROM rules WHERE `key` = :key")
+    abstract suspend fun ruleByKey(key: String): RuleRow?
+
     @Transaction
     open suspend fun save(row: MovementRow) {
         upsert(row)
-        enqueue(PendingChange(row.movement.id, ChangeKind.SAVE))
+        enqueue(PendingChange(ChangeTarget.MOVEMENT, row.movement.id, ChangeKind.SAVE))
+    }
+
+    /** With the rule that the movement used, created or changed. */
+    @Transaction
+    open suspend fun save(row: MovementRow, rule: RuleRow) {
+        save(row)
+        upsert(rule)
+        enqueue(PendingChange(ChangeTarget.RULE, rule.key, ChangeKind.SAVE))
     }
 
     @Transaction
     open suspend fun delete(id: String) {
         remove(id)
-        enqueue(PendingChange(id, ChangeKind.DELETE))
+        enqueue(PendingChange(ChangeTarget.MOVEMENT, id, ChangeKind.DELETE))
     }
 
     @Upsert
     protected abstract suspend fun upsert(row: MovementRow)
+
+    @Upsert
+    protected abstract suspend fun upsert(rule: RuleRow)
 
     @Query("DELETE FROM movements WHERE id = :id")
     protected abstract suspend fun remove(id: String)
@@ -91,6 +111,7 @@ abstract class SessionDao {
     @Transaction
     open suspend fun deleteEverything() {
         deleteMovements()
+        deleteRules()
         deletePendingChanges()
         deleteCategories()
         deletePaymentMethods()
@@ -100,6 +121,9 @@ abstract class SessionDao {
 
     @Query("DELETE FROM movements")
     protected abstract suspend fun deleteMovements()
+
+    @Query("DELETE FROM rules")
+    protected abstract suspend fun deleteRules()
 
     @Query("DELETE FROM pending_changes")
     protected abstract suspend fun deletePendingChanges()
@@ -120,6 +144,7 @@ abstract class SessionDao {
 /** What a sync read from the spreadsheet, without the rows that had a change waiting. */
 class SheetContent(
     val movements: List<Movement>,
+    val rules: List<Rule>,
     val categories: List<CategoryRow>,
     val paymentMethods: List<PaymentMethodRow>,
 )
@@ -148,10 +173,14 @@ abstract class SyncDao {
         if (!isCurrent(spreadsheetId)) return
         uploaded.forEach { removePending(it.sequence) }
         // The reading is older than what was just uploaded and than what changed since (Y4).
-        val newerHere = uploaded.map { it.movementId }.toSet() + pendingIds()
-        val inSheet = content.movements.map { it.id }.toSet()
-        (movementIds() - inSheet - newerHere).forEach { removeMovement(it) }
-        upsert(content.movements.filter { it.id !in newerHere }.map(::MovementRow))
+        val newerMovements = uploaded.keys(ChangeTarget.MOVEMENT) + pendingKeys(ChangeTarget.MOVEMENT)
+        val movements = content.movements.filter { it.id !in newerMovements }
+        (movementIds() - movements.map { it.id }.toSet() - newerMovements).forEach { removeMovement(it) }
+        upsert(movements.map(::MovementRow))
+        val newerRules = uploaded.keys(ChangeTarget.RULE) + pendingKeys(ChangeTarget.RULE)
+        val rules = content.rules.map { RuleRow(it) }.filter { it.key !in newerRules }
+        (ruleKeys() - rules.map { it.key }.toSet() - newerRules).forEach { removeRule(it) }
+        upsertRules(rules)
         clearCategories()
         insertCategories(content.categories)
         clearPaymentMethods()
@@ -164,8 +193,11 @@ abstract class SyncDao {
     @Query("SELECT id FROM movements")
     protected abstract suspend fun movementIds(): List<String>
 
-    @Query("SELECT movementId FROM pending_changes")
-    protected abstract suspend fun pendingIds(): List<String>
+    @Query("SELECT `key` FROM rules")
+    protected abstract suspend fun ruleKeys(): List<String>
+
+    @Query("SELECT `key` FROM pending_changes WHERE target = :target")
+    protected abstract suspend fun pendingKeys(target: ChangeTarget): List<String>
 
     @Query("DELETE FROM pending_changes WHERE sequence = :sequence")
     protected abstract suspend fun removePending(sequence: Long)
@@ -173,8 +205,14 @@ abstract class SyncDao {
     @Query("DELETE FROM movements WHERE id = :id")
     protected abstract suspend fun removeMovement(id: String)
 
+    @Query("DELETE FROM rules WHERE `key` = :key")
+    protected abstract suspend fun removeRule(key: String)
+
     @Upsert
     protected abstract suspend fun upsert(rows: List<MovementRow>)
+
+    @Upsert
+    protected abstract suspend fun upsertRules(rows: List<RuleRow>)
 
     @Upsert
     protected abstract suspend fun upsert(status: SyncStatus)
@@ -191,3 +229,5 @@ abstract class SyncDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     protected abstract suspend fun insertPaymentMethods(rows: List<PaymentMethodRow>)
 }
+
+private fun List<PendingChange>.keys(target: ChangeTarget) = filter { it.target == target }.map { it.key }.toSet()

@@ -253,6 +253,7 @@ private class FakeSessions : SessionDao() {
     override suspend fun current() = current
     override suspend fun save(session: Session) { current = session }
     override suspend fun deleteMovements() = Unit
+    override suspend fun deleteRules() = Unit
     override suspend fun deletePendingChanges() = Unit
     override suspend fun deleteCategories() = Unit
     override suspend fun deletePaymentMethods() = Unit

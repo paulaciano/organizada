@@ -2,6 +2,7 @@ package com.ladelpueblo.organizada.data.local
 
 import android.content.Context
 import com.ladelpueblo.organizada.domain.Currency
+import com.ladelpueblo.organizada.domain.Rule
 import com.ladelpueblo.organizada.movement
 import java.time.LocalDateTime
 import kotlinx.coroutines.flow.first
@@ -75,14 +76,15 @@ class LocalDatabaseTest {
     @Test
     fun Y8_signingOut_leavesNothing() = runTest {
         database.session().save(Session("persona@example.com", "planilla"))
-        movements.save(MovementRow(movement("a")))
+        movements.save(MovementRow(movement("a")), RuleRow(Rule("comida mascotas", "Mascotas", null)))
         database.session().deleteEverything()
         assertNull(database.session().current())
         assertEquals(emptyList<Any>(), recent())
+        assertEquals(emptyList<Any>(), movements.rules().first())
         assertEquals(emptyList<Any>(), pending())
     }
 
     private suspend fun recent() = movements.recent(10).first().map { it.movement }
 
-    private suspend fun pending() = movements.pendingChanges().map { it.movementId to it.kind }
+    private suspend fun pending() = movements.pendingChanges().map { it.key to it.kind }
 }

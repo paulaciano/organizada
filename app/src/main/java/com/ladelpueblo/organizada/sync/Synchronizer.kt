@@ -5,6 +5,7 @@ import com.ladelpueblo.organizada.data.google.GoogleAccess
 import com.ladelpueblo.organizada.data.google.GoogleApiException
 import com.ladelpueblo.organizada.data.local.CategoryRow
 import com.ladelpueblo.organizada.data.local.ChangeKind
+import com.ladelpueblo.organizada.data.local.ChangeTarget
 import com.ladelpueblo.organizada.data.local.LocalDatabase
 import com.ladelpueblo.organizada.data.local.PaymentMethodRow
 import com.ladelpueblo.organizada.data.local.PendingChange
@@ -18,16 +19,21 @@ import com.ladelpueblo.organizada.data.spreadsheet.RowChange
 import com.ladelpueblo.organizada.data.spreadsheet.SheetRow
 import com.ladelpueblo.organizada.data.spreadsheet.SheetTab
 import com.ladelpueblo.organizada.data.spreadsheet.SheetTables
+import com.ladelpueblo.organizada.data.spreadsheet.TabChanges
 import com.ladelpueblo.organizada.data.spreadsheet.categoriesTab
 import com.ladelpueblo.organizada.data.spreadsheet.missingCells
 import com.ladelpueblo.organizada.data.spreadsheet.movementsTab
 import com.ladelpueblo.organizada.data.spreadsheet.paymentMethodsTab
+import com.ladelpueblo.organizada.data.spreadsheet.rulesTab
 import com.ladelpueblo.organizada.data.spreadsheet.text
 import com.ladelpueblo.organizada.data.spreadsheet.toCategory
 import com.ladelpueblo.organizada.data.spreadsheet.toCells
 import com.ladelpueblo.organizada.data.spreadsheet.toMovement
 import com.ladelpueblo.organizada.data.spreadsheet.toPaymentMethod
+import com.ladelpueblo.organizada.data.spreadsheet.toRule
 import com.ladelpueblo.organizada.domain.Movement
+import com.ladelpueblo.organizada.domain.Rule
+import com.ladelpueblo.organizada.domain.normalize
 import java.io.IOException
 import java.time.LocalDateTime
 import java.time.temporal.ChronoUnit
@@ -38,7 +44,7 @@ import kotlinx.coroutines.sync.withLock
 
 enum class SyncResult { DONE, TRY_LATER }
 
-private val syncedTabs = listOf(movementsTab, categoriesTab(emptyList()), paymentMethodsTab(emptyList()))
+private val syncedTabs = listOf(movementsTab, rulesTab, categoriesTab(emptyList()), paymentMethodsTab(emptyList()))
 
 /** Uploads the waiting changes and brings what changed in the spreadsheet (02-architecture.md). */
 class Synchronizer(
@@ -73,36 +79,40 @@ class Synchronizer(
 
     private suspend fun sync(token: String, session: Session): SyncStatus {
         if (!sheets.exists(token, session.spreadsheetId)) return SyncStatus(SyncProblem.SPREADSHEET_MISSING)
-        val (movementRows, categoryRows, methodRows) = sheets.read(token, session.spreadsheetId, syncedTabs)
+        val (movementRows, ruleRows, categoryRows, methodRows) = sheets.read(token, session.spreadsheetId, syncedTabs)
         val invalid = mutableListOf<String>()
-        val categories = categoryRows.parse(invalid) { row -> row.toCategory() }
+        val categories = categoryRows.parse(invalid) { row -> row.toCategory() }.associateBy { it.name }
         val methods = methodRows.parse(invalid) { row -> row.toPaymentMethod() }
         val pending = database.movements().pendingChanges()
-        val plan = plan(movementRows, pending) { row, id ->
-            row.toMovement(id, categories.associateBy { it.name }, methods.map { it.name }.toSet(), now())
+        val movements = planMovements(movementRows, pending.filter { it.target == ChangeTarget.MOVEMENT }) { row, id ->
+            row.toMovement(id, categories, methods.map { it.name }.toSet(), now())
         }
-        if (plan.changes.isNotEmpty()) sheets.write(token, session.spreadsheetId, movementRows, plan.changes)
+        val rules = planRules(ruleRows, pending.filter { it.target == ChangeTarget.RULE }) { it.toRule(categories) }
+        val changes = listOf(TabChanges(movementRows, movements.changes), TabChanges(ruleRows, rules.changes))
+            .filter { it.rows.isNotEmpty() }
+        if (changes.isNotEmpty()) sheets.write(token, session.spreadsheetId, changes)
         database.sync().merge(
             session.spreadsheetId,
             uploaded = pending,
             SheetContent(
-                plan.movements,
-                categories.mapIndexed { position, category -> CategoryRow(category, position) },
+                movements.records,
+                rules.records,
+                categories.values.mapIndexed { position, category -> CategoryRow(category, position) },
                 methods.mapIndexed { position, method -> PaymentMethodRow(method, position) },
             ),
         )
-        invalid += plan.invalid
+        invalid += movements.invalid + rules.invalid
         return SyncStatus(invalidRows = invalid.size, detail = invalid.firstOrNull())
     }
 
-    private class Plan(val changes: List<RowChange>, val movements: List<Movement>, val invalid: List<String>)
+    private class Plan<T>(val changes: List<RowChange>, val records: List<T>, val invalid: List<String>)
 
-    private suspend fun plan(
+    private suspend fun planMovements(
         tab: SheetTab,
         pending: List<PendingChange>,
         parse: (SheetRow, id: String) -> Movement,
-    ): Plan {
-        val waiting = pending.associateBy { it.movementId }
+    ): Plan<Movement> {
+        val waiting = pending.associateBy { it.key }
         val changes = mutableListOf<RowChange>()
         val movements = mutableListOf<Movement>()
         val invalid = mutableListOf<String>()
@@ -129,11 +139,41 @@ class Synchronizer(
             }
             if (missing.isNotEmpty()) changes += RowChange.Update(row.index, missing)
         }
-        pending.filter { it.kind == ChangeKind.SAVE && it.movementId !in seen }
-            .mapNotNull { local(it.movementId) }
+        pending.filter { it.kind == ChangeKind.SAVE && it.key !in seen }
+            .mapNotNull { local(it.key) }
             .mapTo(changes) { RowChange.Append(it.toCells()) }
         return Plan(changes, movements, invalid)
     }
+
+    private suspend fun planRules(
+        tab: SheetTab,
+        pending: List<PendingChange>,
+        parse: (SheetRow) -> Rule,
+    ): Plan<Rule> {
+        val waiting = pending.map { it.key }.toSet()
+        val changes = mutableListOf<RowChange>()
+        val rules = mutableListOf<Rule>()
+        val invalid = mutableListOf<String>()
+        val seen = mutableSetOf<String>()
+        for (row in tab.rows) {
+            val key = normalize(row.text("Patrón").orEmpty())
+            // Of two rows for the same pattern, the first one counts (R9).
+            if (key.isNotEmpty() && !seen.add(key)) continue
+            if (key in waiting) {
+                localRule(key)?.let { changes += RowChange.Update(row.index, it.toCells()) }
+                continue
+            }
+            try {
+                rules += parse(row)
+            } catch (e: InvalidCellException) {
+                invalid += describe(tab, row, e)
+            }
+        }
+        (waiting - seen).mapNotNull { localRule(it) }.mapTo(changes) { RowChange.Append(it.toCells()) }
+        return Plan(changes, rules, invalid)
+    }
+
+    private suspend fun localRule(key: String) = database.movements().ruleByKey(key)?.rule
 
     private suspend fun local(id: String) = database.movements().byId(id)?.movement
 

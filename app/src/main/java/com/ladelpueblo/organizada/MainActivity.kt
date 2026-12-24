@@ -7,10 +7,10 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts.StartIntentSenderForResult
 import androidx.activity.viewModels
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -19,14 +19,19 @@ import com.ladelpueblo.organizada.data.google.PendingIntentScreen
 import com.ladelpueblo.organizada.ui.WelcomeScreen
 import com.ladelpueblo.organizada.ui.entry.EntryScreen
 import com.ladelpueblo.organizada.ui.entry.EntryViewModel
+import com.ladelpueblo.organizada.ui.home.HomeScreen
 import com.ladelpueblo.organizada.ui.signin.SignInState
 import com.ladelpueblo.organizada.ui.signin.SignInViewModel
 import com.ladelpueblo.organizada.ui.theme.OrganizadaTheme
+import java.time.LocalDate
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val signIn: SignInViewModel by viewModels { SignInViewModel.Factory }
     private val entry: EntryViewModel by viewModels { EntryViewModel.Factory }
+
+    // The app may stay open in the background overnight.
+    private var today by mutableStateOf(LocalDate.now())
 
     private val consent = registerForActivityResult(StartIntentSenderForResult()) {
         signIn.onConsentResult(it.data)
@@ -40,27 +45,33 @@ class MainActivity : ComponentActivity() {
             val state by signIn.state.collectAsState()
             val sync by signIn.sync.collectAsState()
             OrganizadaTheme {
-                var adding by rememberSaveable { mutableStateOf(false) }
                 val catalog by entry.catalog.collectAsState()
+                val recent by entry.recent.collectAsState()
+                val listState = rememberLazyListState()
+                val account = state
                 val loaded = catalog
-                if (adding && state is SignInState.SignedIn && loaded != null) {
-                    val current = entry.entry(loaded)
-                    EntryScreen(
-                        entry = current,
-                        result = entry.result,
-                        onChange = entry::change,
-                        onSave = { addAnother -> entry.save(current, addAnother) },
-                        onResultHandled = entry::resultHandled,
-                        onClose = { adding = false },
-                    )
-                } else {
-                    WelcomeScreen(
-                        state = state,
+                when {
+                    account !is SignInState.SignedIn -> WelcomeScreen(account, onSignIn = signIn::signIn)
+                    entry.isOpen && loaded != null -> {
+                        val current = entry.entry(loaded)
+                        EntryScreen(
+                            entry = current,
+                            result = entry.result,
+                            onChange = entry::change,
+                            onSave = { addAnother -> entry.save(current, addAnother) },
+                            onDelete = entry::delete,
+                            onResultHandled = entry::resultHandled,
+                            onClose = entry::close,
+                        )
+                    }
+                    else -> HomeScreen(
+                        account = account,
                         sync = sync,
-                        onAdd = {
-                            entry.open()
-                            adding = true
-                        },
+                        movements = recent,
+                        today = today,
+                        listState = listState,
+                        onAdd = { entry.open() },
+                        onEdit = { entry.open(it) },
                         onSignIn = signIn::signIn,
                         onSignOut = signIn::signOut,
                         onSync = signIn::syncNow,
@@ -74,6 +85,7 @@ class MainActivity : ComponentActivity() {
     // Also when coming back from the spreadsheet (Y7).
     override fun onStart() {
         super.onStart()
+        today = LocalDate.now()
         signIn.syncNow()
     }
 

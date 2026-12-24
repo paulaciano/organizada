@@ -2,6 +2,7 @@ package com.ladelpueblo.organizada.data.local
 
 import android.content.Context
 import com.ladelpueblo.organizada.domain.Currency
+import com.ladelpueblo.organizada.domain.Origin
 import com.ladelpueblo.organizada.domain.Rule
 import com.ladelpueblo.organizada.movement
 import java.time.LocalDateTime
@@ -62,7 +63,8 @@ class LocalDatabaseTest {
         movements.save(MovementRow(movement("noon").copy(created = noon)))
         movements.save(MovementRow(movement("later").copy(created = noon.plusSeconds(1))))
         movements.save(MovementRow(movement("before").copy(created = noon.minusSeconds(1))))
-        assertEquals(listOf("later", "noon"), movements.recent(2).first().map { it.movement.id })
+        movements.save(MovementRow(movement("line").copy(created = noon.plusHours(1), origin = Origin.STATEMENT)))
+        assertEquals("only by hand", listOf("later", "noon"), movements.recent(2).first().map { it.movement.id })
     }
 
     @Test

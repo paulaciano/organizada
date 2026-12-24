@@ -7,6 +7,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
+import kotlin.math.abs
 
 private const val MAX_WHOLE_DIGITS = 12
 
@@ -26,6 +27,14 @@ data class Amount(val digits: String = "", val negative: Boolean = false) {
     )
 
     fun flipped() = copy(negative = !negative)
+
+    companion object {
+        fun of(cents: Long): Amount {
+            val decimals = abs(cents) % 100
+            val whole = (abs(cents) / 100).toString()
+            return Amount(if (decimals == 0L) whole else whole + ",%02d".format(decimals), negative = cents < 0)
+        }
+    }
 }
 
 /** Many keyboards have only one of `.` and `,`, so both start the decimals. */

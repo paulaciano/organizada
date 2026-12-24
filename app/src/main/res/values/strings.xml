@@ -6,7 +6,6 @@
     <string name="sign_in_again">Probar de nuevo</string>
     <string name="sign_in_loading">Conectando con Google</string>
     <string name="creating_spreadsheet">Preparando tu planilla en Google Drive…</string>
-    <string name="spreadsheet_ready">Tu planilla está lista</string>
     <string name="open_spreadsheet">Abrir la planilla</string>
     <string name="signed_in_as">Entraste como %1$s</string>
     <string name="sign_out">Cerrar sesión</string>
@@ -46,6 +45,13 @@
     <string name="currency_usd">Dólares</string>
     <string name="add_movement">Cargar</string>
     <string name="entry_title">Cargar</string>
+    <string name="entry_edit_title">Corregir</string>
+    <string name="entry_delete">Borrar</string>
+    <string name="entry_delete_question">¿Borrar este movimiento?</string>
+    <string name="entry_delete_warning">También se borra de tu planilla.</string>
+    <string name="home_menu">Más opciones</string>
+    <string name="home_empty">Todavía no cargaste ningún movimiento. Empezá con el botón Cargar.</string>
+    <string name="without_category">Sin categoría</string>
     <string name="entry_close">Cerrar</string>
     <string name="entry_amount">Monto</string>
     <string name="entry_refund">Es una devolución</string>
@@ -68,4 +74,6 @@
     <string name="entry_discard_question">¿Descartar lo que cargaste?</string>
     <string name="entry_discard">Descartar</string>
     <string name="entry_keep_editing">Seguir cargando</string>
+    <string name="entry_discard_changes_question">¿Descartar los cambios?</string>
+    <string name="entry_keep_correcting">Seguir corrigiendo</string>
 </resources>

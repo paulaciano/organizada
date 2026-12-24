@@ -2,7 +2,6 @@ package com.ladelpueblo.organizada.ui.entry
 
 import androidx.compose.ui.text.AnnotatedString
 import com.ladelpueblo.organizada.domain.Category
-import com.ladelpueblo.organizada.domain.CategoryGroup
 import com.ladelpueblo.organizada.domain.Currency
 import com.ladelpueblo.organizada.domain.Movement
 import com.ladelpueblo.organizada.domain.MovementClass
@@ -242,11 +241,64 @@ class EntryFormTest {
         val entry = entry(EntryForm(amount = Amount("5"), detail = "Comida mascotas"), Catalog(rules = listOf(pets)))
         assertFalse(entry.canSave)
         assertEquals(emptyList<String>(), entry.visibleCategories)
-        assertEquals(listOf<Category>(), entry.catalog.categoriesOf(CategoryGroup.FIXED.type))
+        assertEquals(listOf<Category>(), entry.categories)
+    }
+
+    @Test
+    fun M1_correcting_changesOnlyWhatTheFormShows() {
+        val original = movement("a").copy(
+            month = YearMonth.of(2027, 2),
+            cents = -123_450,
+            merchant = "Forrajería ejemplo",
+            installment = "3 de 3",
+            statementId = "visa",
+            importKey = "clave",
+            origin = Origin.STATEMENT,
+        )
+        val now = LocalDateTime.of(2027, 1, 6, 10, 0)
+        val untouched = entry(original.toForm(), original = original)
+        assertFalse(untouched.hasChanges)
+        assertEquals(original.copy(modified = now), untouched.toMovement("otro", now))
+
+        val moved = entry(original.toForm().copy(date = LocalDate.of(2026, 12, 31)), original = original)
+        assertTrue(moved.hasChanges)
+        assertEquals("another date, another month (M6)", YearMonth.of(2026, 12), moved.toMovement("otro", now).month)
+    }
+
+    @Test
+    fun correcting_readsTheAmountBack() {
+        listOf(1_250_000L, -2_505L, 5L, 0L, 99_999_999_999_999L).forEach { assertEquals(it, Amount.of(it).cents) }
+    }
+
+    @Test
+    fun M9_M10_correcting_keepsWhatIsNoLongerOffered() {
+        val original = movement("a").copy(paymentMethod = "Visa")
+        val catalog = Catalog(defaultCategories.map { it.copy(active = it.name != "Mascotas") }, defaultPaymentMethods)
+        val entry = entry(original.toForm(), catalog, original)
+        assertEquals("Mascotas" to "Visa", entry.category to entry.paymentMethod)
+        assertTrue(entry.canSave)
+    }
+
+    @Test
+    fun R6_R7_correcting_neitherCountsTheRuleNorTicksTheBox() {
+        val original = movement("a")
+        assertNull(entry(original.toForm(), original = original).usedRule)
+        val toRemember = original.copy(detail = "Regalo", category = "Regalos")
+        val entry = entry(toRemember.toForm(), original = toRemember)
+        assertEquals("Regalo", entry.offer?.text)
+        assertFalse(entry.remembers)
+    }
+
+    @Test
+    fun correcting_isNotChangedByARuleOnItsOwn() {
+        val original = movement("a").copy(category = "Extras", movementClass = MovementClass.ONE_OFF)
+        val entry = entry(original.toForm(), original = original)
+        assertEquals("Extras" to MovementClass.ONE_OFF, entry.category to entry.movementClass)
     }
 
     private fun catalog(history: List<Movement> = emptyList()) =
         Catalog(defaultCategories, defaultPaymentMethods, listOf(pets, market), history)
 
-    private fun entry(form: EntryForm, catalog: Catalog = catalog()) = Entry(form, catalog, today)
+    private fun entry(form: EntryForm, catalog: Catalog = catalog(), original: Movement? = null) =
+        Entry(form, catalog, today, original)
 }

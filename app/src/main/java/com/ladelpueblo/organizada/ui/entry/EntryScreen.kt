@@ -21,7 +21,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DatePicker
@@ -69,8 +68,9 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -86,13 +86,14 @@ import com.ladelpueblo.organizada.R
 import com.ladelpueblo.organizada.domain.Currency
 import com.ladelpueblo.organizada.domain.MovementClass
 import com.ladelpueblo.organizada.domain.MovementType
+import com.ladelpueblo.organizada.ui.ConfirmDialog
+import com.ladelpueblo.organizada.ui.dateText
+import com.ladelpueblo.organizada.ui.symbol
 import java.time.Instant
-import java.time.LocalDate
 import java.time.ZoneOffset
-import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.launch
 
-private const val SHORT_SCREEN_DP = 480
+private val SHORT_SCREEN = 480.dp
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -101,6 +102,7 @@ fun EntryScreen(
     result: SaveResult?,
     onChange: (EntryForm) -> Unit,
     onSave: (addAnother: Boolean) -> Unit,
+    onDelete: () -> Unit,
     onResultHandled: () -> Unit,
     onClose: () -> Unit,
 ) {
@@ -113,21 +115,22 @@ fun EntryScreen(
         Unit
     }
     // Lying down, the keyboard leaves room for little more than the field being typed.
-    val isShort = LocalConfiguration.current.screenHeightDp < SHORT_SCREEN_DP
+    val isShort = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } < SHORT_SCREEN
     val amountFocus = remember { FocusRequester() }
     val detailFocus = remember { FocusRequester() }
     var discarding by rememberSaveable { mutableStateOf(false) }
-    val close = { if (form.isBlank) onClose() else discarding = true }
+    var deleting by rememberSaveable { mutableStateOf(false) }
+    val isNew = entry.original == null
+    val close = { if (entry.hasChanges) discarding = true else onClose() }
     BackHandler(onBack = close)
 
     val saved = stringResource(R.string.entry_saved)
     val failed = stringResource(R.string.entry_failed)
     // Not when the phone is turned halfway through.
-    LaunchedEffect(Unit) { if (form.isBlank) amountFocus.requestFocus() }
+    LaunchedEffect(Unit) { if (isNew && form.isBlank) amountFocus.requestFocus() }
     LaunchedEffect(result) {
         when (result) {
             null -> return@LaunchedEffect
-            SaveResult.SAVED_AND_CLOSE -> onClose()
             SaveResult.SAVED -> {
                 amountFocus.requestFocus()
                 showMessage(saved)
@@ -141,11 +144,14 @@ fun EntryScreen(
         modifier = Modifier.imePadding(),
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.entry_title)) },
+                title = { Text(stringResource(if (isNew) R.string.entry_title else R.string.entry_edit_title)) },
                 navigationIcon = {
                     IconButton(onClick = close) {
                         Icon(painterResource(R.drawable.ic_close), stringResource(R.string.entry_close))
                     }
+                },
+                actions = {
+                    if (!isNew) TextButton(onClick = { deleting = true }) { Text(stringResource(R.string.entry_delete)) }
                 },
             )
         },
@@ -153,7 +159,7 @@ fun EntryScreen(
         bottomBar = {
             if (!isShort) {
                 SaveButtons(
-                    entry.canSave,
+                    entry,
                     onSave,
                     Modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp),
                 )
@@ -178,34 +184,39 @@ fun EntryScreen(
             }
             ClassAndCurrency(entry, onChange)
             RememberCheckbox(entry, onChange)
-            if (isShort) SaveButtons(entry.canSave, onSave)
+            if (isShort) SaveButtons(entry, onSave)
         }
     }
 
     if (discarding) {
-        AlertDialog(
-            onDismissRequest = { discarding = false },
-            title = { Text(stringResource(R.string.entry_discard_question)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    discarding = false
-                    onClose()
-                }) { Text(stringResource(R.string.entry_discard)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { discarding = false }) { Text(stringResource(R.string.entry_keep_editing)) }
-            },
+        ConfirmDialog(
+            question = stringResource(if (isNew) R.string.entry_discard_question else R.string.entry_discard_changes_question),
+            confirm = stringResource(R.string.entry_discard),
+            dismiss = stringResource(if (isNew) R.string.entry_keep_editing else R.string.entry_keep_correcting),
+            onDismiss = { discarding = false },
+            onConfirm = onClose,
+        )
+    }
+    if (deleting) {
+        ConfirmDialog(
+            question = stringResource(R.string.entry_delete_question),
+            warning = stringResource(R.string.entry_delete_warning),
+            confirm = stringResource(R.string.entry_delete),
+            onDismiss = { deleting = false },
+            onConfirm = onDelete,
         )
     }
 }
 
 @Composable
-private fun SaveButtons(enabled: Boolean, onSave: (addAnother: Boolean) -> Unit, modifier: Modifier = Modifier) =
+private fun SaveButtons(entry: Entry, onSave: (addAnother: Boolean) -> Unit, modifier: Modifier = Modifier) =
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(onClick = { onSave(true) }, enabled = enabled, modifier = Modifier.weight(1f)) {
-            Text(stringResource(R.string.entry_save_and_add))
+        if (entry.original == null) {
+            OutlinedButton(onClick = { onSave(true) }, enabled = entry.canSave, modifier = Modifier.weight(1f)) {
+                Text(stringResource(R.string.entry_save_and_add))
+            }
         }
-        Button(onClick = { onSave(false) }, enabled = enabled, modifier = Modifier.weight(1f)) {
+        Button(onClick = { onSave(false) }, enabled = entry.canSave, modifier = Modifier.weight(1f)) {
             Text(stringResource(R.string.entry_save))
         }
     }
@@ -238,7 +249,7 @@ private fun AmountField(
 ) = Column {
     val description = stringResource(R.string.entry_amount)
     val refund = stringResource(R.string.entry_refund)
-    val symbol = if (form.currency == Currency.USD) "US$ " else "$ "
+    val symbol = symbol(form.currency) + " "
     val style = MaterialTheme.typography.displaySmall
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         MaterialTextField(
@@ -321,7 +332,7 @@ private fun SuggestedTextField(
 private fun CategorySection(entry: Entry, onChange: (EntryForm) -> Unit) = Column {
     var showingAll by rememberSaveable { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
-    val all = entry.catalog.categoriesOf(entry.form.type)
+    val all = entry.categories
     SecondaryText(stringResource(R.string.entry_category))
     if (all.isEmpty()) Text(stringResource(R.string.entry_no_categories))
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -354,7 +365,7 @@ private fun AllCategories(entry: Entry, onDismiss: () -> Unit, onSelect: (String
             Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            entry.catalog.categoriesOf(entry.form.type).groupBy { it.group }.forEach { (group, categories) ->
+            entry.categories.groupBy { it.group }.forEach { (group, categories) ->
                 Text(
                     group.label,
                     modifier = Modifier.semantics { heading() },
@@ -375,7 +386,7 @@ private fun PaymentMethodField(entry: Entry, onChange: (EntryForm) -> Unit, modi
     var open by remember { mutableStateOf(false) }
     PickerField(stringResource(R.string.entry_payment_method), entry.paymentMethod.orEmpty()) { open = true }
     DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-        entry.catalog.paymentMethods.forEach { name ->
+        entry.paymentMethods.forEach { name ->
             DropdownMenuItem(
                 text = { Text(name) },
                 onClick = {
@@ -503,12 +514,3 @@ private fun SecondaryText(text: String, modifier: Modifier = Modifier) = Text(
 @Composable
 private fun currencyName(currency: Currency) =
     stringResource(if (currency == Currency.USD) R.string.currency_usd else R.string.currency_ars)
-
-private val DATE = DateTimeFormatter.ofPattern("dd/MM/uuuu")
-
-@Composable
-private fun dateText(date: LocalDate, today: LocalDate) = when (date) {
-    today -> stringResource(R.string.today)
-    today.minusDays(1) -> stringResource(R.string.yesterday)
-    else -> date.format(DATE)
-}

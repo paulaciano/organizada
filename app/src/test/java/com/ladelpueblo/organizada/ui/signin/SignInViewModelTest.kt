@@ -219,8 +219,10 @@ class SignInViewModelTest {
         viewModel.startOver()
         assertEquals(Session(EMAIL, SPREADSHEET.id), sessions.current)
 
-        google.authorize = { Authorization.Granted("token") }
+        google.authorize = { Authorization.Granted(if (google.discarded.isEmpty()) "old" else "new") }
+        google.onRelease = { token -> if (token == "old") throw GoogleApiException(401) }
         viewModel.startOver()
+        assertEquals("the old one is let go", listOf(SPREADSHEET), google.released)
         assertEquals(SignedIn(EMAIL, Spreadsheet("nueva")), viewModel.state.value)
         assertEquals(Session(EMAIL, "nueva"), sessions.current)
     }
@@ -269,6 +271,8 @@ private class FakeGoogle : GoogleAccess, AccountReader, SpreadsheetGateway {
     var consent: () -> Authorization = { Authorization.Denied }
     val revoked = mutableListOf<String>()
     var onRevoke: () -> Unit = {}
+    val released = mutableListOf<Spreadsheet>()
+    var onRelease: (String) -> Unit = {}
     var existing: Spreadsheet? = SPREADSHEET
     var created = SPREADSHEET
     var beforeFill: suspend () -> Unit = {}
@@ -287,6 +291,10 @@ private class FakeGoogle : GoogleAccess, AccountReader, SpreadsheetGateway {
     }
     override suspend fun find(token: String) = existing
     override suspend fun create(token: String) = created
+    override suspend fun release(token: String, spreadsheet: Spreadsheet) {
+        onRelease(token)
+        released += spreadsheet
+    }
     override suspend fun isComplete(token: String, spreadsheet: Spreadsheet) = true
     override suspend fun fill(token: String, spreadsheet: Spreadsheet, layout: SpreadsheetLayout) = beforeFill()
 }

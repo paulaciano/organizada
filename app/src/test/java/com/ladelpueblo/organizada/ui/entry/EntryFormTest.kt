@@ -5,6 +5,7 @@ import com.ladelpueblo.organizada.domain.Category
 import com.ladelpueblo.organizada.domain.Currency
 import com.ladelpueblo.organizada.domain.Movement
 import com.ladelpueblo.organizada.domain.MovementClass
+import com.ladelpueblo.organizada.domain.MovementStatus
 import com.ladelpueblo.organizada.domain.MovementType
 import com.ladelpueblo.organizada.domain.Origin
 import com.ladelpueblo.organizada.domain.Rule
@@ -78,7 +79,7 @@ class EntryFormTest {
     }
 
     @Test
-    fun M6_movementHasWhatTheFormShows() {
+    fun M5_M6_movementHasWhatTheFormShows() {
         val form = EntryForm(
             amount = Amount("25"),
             detail = " Curso ",
@@ -260,9 +261,42 @@ class EntryFormTest {
         assertFalse(untouched.hasChanges)
         assertEquals(original.copy(modified = now), untouched.toMovement("otro", now))
 
-        val moved = entry(original.toForm().copy(date = LocalDate.of(2026, 12, 31)), original = original)
+        val newDate = LocalDate.of(2026, 12, 31)
+        val moved = entry(original.toForm().copy(date = newDate), original = original)
         assertTrue(moved.hasChanges)
-        assertEquals("another date, another month (M6)", YearMonth.of(2026, 12), moved.toMovement("otro", now).month)
+        assertEquals("M7: the statement's month", YearMonth.of(2027, 2), moved.toMovement("otro", now).month)
+
+        val manual = movement("a")
+        val movedManual = entry(manual.toForm().copy(date = newDate), original = manual)
+        assertEquals("M6", YearMonth.of(2026, 12), movedManual.toMovement("otro", now).month)
+    }
+
+    @Test
+    fun M11_correctingWhatWasToReview_leavesItOk_andPaidInCash() {
+        val original = movement("a").copy(status = MovementStatus.TO_REVIEW, paymentMethod = "")
+        val history = listOf(movement("b").copy(paymentMethod = "Mercado Pago"))
+        val entry = entry(original.toForm(), catalog(history = history), original)
+        assertEquals("Efectivo", entry.paymentMethod)
+        assertEquals(MovementStatus.OK, entry.toMovement("otro", LocalDateTime.of(2027, 1, 6, 10, 0)).status)
+    }
+
+    @Test
+    fun R4_ruleWithoutCategory_leavesItToTheUser() {
+        val catalog = Catalog(defaultCategories, defaultPaymentMethods, listOf(Rule("transferencia", null, null)))
+        val form = EntryForm(amount = Amount("5"), merchant = "Transferencia")
+        assertNull(entry(form, catalog).category)
+        assertFalse(entry(form, catalog).canSave)
+        assertEquals("transferencia", entry(form.withCategory("Extras"), catalog).offer?.rule?.pattern)
+    }
+
+    @Test
+    fun R11_detailFilledInByARule_isNotOfferedWhenCorrecting() {
+        val original = movement("a").copy(
+            detail = "Compra de la semana",
+            merchant = "Súper centro",
+            category = "Regalos",
+        )
+        assertEquals("súper centro", entry(original.toForm(), original = original).offer?.rule?.pattern)
     }
 
     @Test

@@ -9,7 +9,7 @@ To build and run the app on your computer, see [08-local-setup.md](08-local-setu
 ```
 
 - They run on the JVM, with no phone or emulator. The ones that touch the local database use [Robolectric](https://robolectric.org), with a real SQLite; the first run downloads its Android image.
-- A test of a business rule starts with the rule's ID, for example `A7_accessNotGranted_explainsAndAllowsTryingAgain`. Every rule has at least one, and every fixed bug gets one that reproduces it.
+- A test of a business rule starts with the rule's ID, for example `A7_accessNotGranted_explainsAndAllowsTryingAgain`. Rules get theirs in the stage that builds them, and every fixed bug gets one that reproduces it.
 - Google is behind interfaces (`GoogleAccess`, `AccountReader`, `SpreadsheetGateway`, `GoogleHttp`), replaced by fakes in the tests.
 - All test data is synthetic. Statement examples reproduce each format's layout with invented merchants and amounts.
 

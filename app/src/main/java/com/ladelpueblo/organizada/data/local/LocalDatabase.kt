@@ -152,6 +152,8 @@ abstract class SessionDao {
 /** What a sync read from the spreadsheet, without the rows that had a change waiting. */
 class SheetContent(
     val movements: List<Movement>,
+    /** Rows with a value the app cannot use: the phone keeps the last version it understood (Y6). */
+    val invalidIds: Set<String>,
     val rules: List<Rule>,
     val categories: List<CategoryRow>,
     val paymentMethods: List<PaymentMethodRow>,
@@ -183,7 +185,7 @@ abstract class SyncDao {
         // The reading is older than what was just uploaded and than what changed since (Y4).
         val newerMovements = uploaded.keys(ChangeTarget.MOVEMENT) + pendingKeys(ChangeTarget.MOVEMENT)
         val movements = content.movements.filter { it.id !in newerMovements }
-        (movementIds() - movements.map { it.id }.toSet() - newerMovements).forEach { removeMovement(it) }
+        (movementIds() - movements.map { it.id }.toSet() - content.invalidIds - newerMovements).forEach { removeMovement(it) }
         upsert(movements.map(::MovementRow))
         val newerRules = uploaded.keys(ChangeTarget.RULE) + pendingKeys(ChangeTarget.RULE)
         val rules = content.rules.map { RuleRow(it) }.filter { it.key !in newerRules }

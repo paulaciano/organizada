@@ -12,8 +12,10 @@ import com.ladelpueblo.organizada.domain.PaymentMethod
 import com.ladelpueblo.organizada.domain.RememberOffer
 import com.ladelpueblo.organizada.domain.Rule
 import com.ladelpueblo.organizada.domain.RuleBook
+import com.ladelpueblo.organizada.domain.cash
 import com.ladelpueblo.organizada.domain.defaultClass
 import com.ladelpueblo.organizada.domain.normalize
+import java.io.Serializable
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.YearMonth
@@ -31,7 +33,7 @@ data class Suggestion(
     val category: String?,
     val movementClass: MovementClass?,
     val usualDetail: String = "",
-)
+) : Serializable
 
 /** What the user did. A null choice means that what the app proposes stands. */
 data class EntryForm(
@@ -49,7 +51,7 @@ data class EntryForm(
     val date: LocalDate? = null,
     val currency: Currency = Currency.ARS,
     val remember: Boolean? = null,
-) {
+) : Serializable {
     val typedDetail get() = if (detailFromRule) "" else detail
 
     val isBlank get() = amount.digits.isEmpty() && typedDetail.isBlank() && merchant.isBlank() && category == null
@@ -120,6 +122,8 @@ class Catalog(
 ) {
     /** M10 */
     val paymentMethods = paymentMethods.filter { it.active && it.kind != PaymentKind.CREDIT }.map { it.name }
+
+    val cash = paymentMethods.cash()
 
     val rules = RuleBook(rules)
 
@@ -196,6 +200,7 @@ class Entry(val form: EntryForm, val catalog: Catalog, val today: LocalDate, val
         ?: defaultClass(categories.find { it.name == category }?.group)
 
     val paymentMethod: String? = form.paymentMethod?.takeIf { it in paymentMethods }
+        ?: catalog.cash.takeIf { original != null }
         ?: catalog.usualPaymentMethod(form.type)
 
     val date: LocalDate = form.date ?: today
@@ -210,8 +215,12 @@ class Entry(val form: EntryForm, val catalog: Catalog, val today: LocalDate, val
     /** The rule that gave the category, to count its use (R6). */
     val usedRule: Rule? = rule?.takeIf { original == null && category != null && it.category == category }
 
+    // The merchant's usual detail is not something new, whoever wrote it (R11).
+    private val detailToRemember =
+        if (form.detail == catalog.rules.find("", form.merchant)?.usualDetail) "" else form.typedDetail
+
     val offer: RememberOffer? = category?.let {
-        catalog.rules.offerToRemember(form.typedDetail, form.merchant, it, movementClass, isNew = original == null)
+        catalog.rules.offerToRemember(detailToRemember, form.merchant, it, movementClass, isNew = original == null)
     }
 
     val remembers: Boolean = offer != null && (form.remember ?: offer.checked)
@@ -228,7 +237,8 @@ class Entry(val form: EntryForm, val catalog: Catalog, val today: LocalDate, val
     fun toMovement(newId: String, now: LocalDateTime) = Movement(
         id = original?.id ?: newId,
         date = date,
-        month = if (original?.date == date) original.month else YearMonth.from(date),
+        // A statement line counts in the month it is paid, whatever its date (M7).
+        month = original?.takeIf { it.origin == Origin.STATEMENT }?.month ?: YearMonth.from(date),
         type = form.type,
         category = checkNotNull(category),
         movementClass = movementClass,

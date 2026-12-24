@@ -2,15 +2,19 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [0.2.0] - 2026-12-24
 
 ### Added
 - "Cargar" form for expenses, income and savings, in pesos or dollars, with refunds, suggestions while typing and a checkbox to remember the choice.
 - The app opens on the last movements entered, to correct or delete them.
 - After the first sign-in, the app opens without a connection.
-- Sync with the spreadsheet in both directions, also with the app closed, without duplicating movements. Rows added by hand are completed.
+- Sync with the spreadsheet in both directions, also with the app closed, without duplicating movements. Rows added by hand are completed, and one without a payment method is taken as paid in cash.
 - Rules from the Reglas tab, looked up first in what was bought and then in the merchant.
 - Notices for changes waiting to be uploaded, lost access, invalid values and a spreadsheet in the trash, which is no longer replaced without asking.
+
+### Changed
+- The month of a movement entered by hand always follows its date, also when the date is changed in the spreadsheet.
+- After starting over with a new spreadsheet, the old one is no longer picked up if it is restored.
 
 ### Fixed
 - The release build closed as soon as it was opened.

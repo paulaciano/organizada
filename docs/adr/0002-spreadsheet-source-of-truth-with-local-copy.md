@@ -9,7 +9,7 @@ Data must live in the user's Google spreadsheet, be readable there without the a
 
 ## Decision
 
-The app keeps a local copy of every tab in Room. The UI reads and writes only the local copy. Every write is stored, in the same database transaction, as an entry in an outbox. A single WorkManager unique work uploads the outbox in order when there is a connection, then reads the whole spreadsheet and merges it into the local copy (conflicts per ADR-0004).
+The app keeps a local copy of every tab in Room. The UI reads and writes only the local copy. Every write is stored, in the same database transaction, as an entry in an outbox. A single WorkManager unique work runs when there is a connection: it reads the whole spreadsheet, uploads the outbox in order and merges what it read into the local copy (conflicts per ADR-0004).
 
 ## Alternatives considered
 

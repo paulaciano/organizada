@@ -7,12 +7,13 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
+import java.io.Serializable
 import kotlin.math.abs
 
 private const val MAX_WHOLE_DIGITS = 12
 
 /** An amount being typed. [digits] has no thousands separators, and its decimal mark as it was typed. */
-data class Amount(val digits: String = "", val negative: Boolean = false) {
+data class Amount(val digits: String = "", val negative: Boolean = false) : Serializable {
     val cents: Long
         get() {
             val whole = digits.takeWhile(Char::isDigit).ifEmpty { "0" }.toLong()

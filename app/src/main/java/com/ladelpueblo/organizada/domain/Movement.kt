@@ -1,5 +1,6 @@
 package com.ladelpueblo.organizada.domain
 
+import java.io.Serializable
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.YearMonth
@@ -25,4 +26,4 @@ data class Movement(
     val installment: String? = null,
     val statementId: String? = null,
     val importKey: String? = null,
-)
+) : Serializable

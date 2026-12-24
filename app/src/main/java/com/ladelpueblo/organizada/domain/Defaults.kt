@@ -9,6 +9,9 @@ data class PaymentMethod(
     val active: Boolean = true,
 )
 
+/** What is assumed when nobody said how a movement was paid (Y5). */
+fun List<PaymentMethod>.cash(): String? = find { it.active && it.kind == PaymentKind.CASH }?.name
+
 const val TAXES_CATEGORY = "Impuestos y comisiones"
 
 val defaultCategories: List<Category> = listOf(

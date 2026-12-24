@@ -19,4 +19,4 @@ Request only the `drive.file` scope (Sheets API calls work on those files with i
 
 ## Consequences
 
-If the user deletes the spreadsheet, a phone that was using it asks before creating a new empty one; a phone that signs in for the first time creates it. A spreadsheet copied by hand is not found (the copy is not created by the app), which is the intended behavior.
+If the user deletes the spreadsheet, a phone that was using it asks before creating a new empty one, and changes the marker of the old one so it is not found again if it is restored; a phone that signs in for the first time creates it. A spreadsheet copied by hand is not found (the copy is not created by the app), which is the intended behavior.

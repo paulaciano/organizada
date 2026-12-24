@@ -20,16 +20,23 @@ interface GoogleHttp {
     suspend fun get(token: String, url: String): JSONObject
 
     suspend fun post(token: String, url: String, body: Map<String, Any>): JSONObject
+
+    suspend fun patch(token: String, url: String, body: Map<String, Any>): JSONObject
 }
 
 class UrlConnectionGoogleHttp : GoogleHttp {
-    override suspend fun get(token: String, url: String): JSONObject = call(token, url, body = null)
+    override suspend fun get(token: String, url: String): JSONObject = call(token, "GET", url, body = null)
 
-    override suspend fun post(token: String, url: String, body: Map<String, Any>): JSONObject = call(token, url, body)
+    override suspend fun post(token: String, url: String, body: Map<String, Any>): JSONObject =
+        call(token, "POST", url, body)
 
-    private suspend fun call(token: String, url: String, body: Map<String, Any>?) = withContext(Dispatchers.IO) {
+    override suspend fun patch(token: String, url: String, body: Map<String, Any>): JSONObject =
+        call(token, "PATCH", url, body)
+
+    private suspend fun call(token: String, method: String, url: String, body: Map<String, Any>?) = withContext(Dispatchers.IO) {
         val connection = URL(url).openConnection() as HttpURLConnection
         try {
+            connection.requestMethod = method
             connection.connectTimeout = TIMEOUT_MILLIS
             connection.readTimeout = TIMEOUT_MILLIS
             connection.setRequestProperty("Authorization", "Bearer $token")

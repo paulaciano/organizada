@@ -30,6 +30,10 @@
     <string name="sync_start_over">Empezar con una nueva</string>
     <string name="sync_start_over_question">¿Empezar con una planilla nueva?</string>
     <string name="sync_start_over_warning">Va a estar vacía: los movimientos de la anterior no pasan a la nueva.</string>
+    <plurals name="sync_start_over_pending">
+        <item quantity="one">Además, hay %1$d cambio sin subir que se pierde.</item>
+        <item quantity="other">Además, hay %1$d cambios sin subir que se pierden.</item>
+    </plurals>
     <string name="sync_spreadsheet_changed">Falta una parte de la planilla que la app necesita: %1$s. Volvé a ponerla con ese mismo nombre y sincronizá.</string>
     <string name="sync_unexpected">No se pudo sincronizar con la planilla. Probá de nuevo en un rato.</string>
     <string name="sign_out_question">¿Cerrar sesión?</string>

@@ -29,6 +29,7 @@ import com.ladelpueblo.organizada.domain.Currency
 import com.ladelpueblo.organizada.domain.MovementClass
 import com.ladelpueblo.organizada.domain.MovementStatus
 import com.ladelpueblo.organizada.domain.MovementType
+import com.ladelpueblo.organizada.domain.Origin
 import com.ladelpueblo.organizada.domain.Rule
 import com.ladelpueblo.organizada.domain.defaultCategories
 import com.ladelpueblo.organizada.domain.defaultPaymentMethods
@@ -98,6 +99,35 @@ class SynchronizerTest {
     }
 
     @Test
+    fun Y3_rowsMovedBetweenReadingAndWriting_neverChangeAnotherRow() = test {
+        sheets.add(movement("a"), movement("b"), movement("c"))
+        sync()
+        database.movements().delete("a")
+        save(movement("b").copy(cents = 100))
+        sheets.afterRead = {
+            sheets.afterRead = {}
+            sheets.movements.reverse()
+            sheets.movements.add(0, movement("d").toCells().toMutableMap())
+        }
+        sync()
+        assertEquals(listOf("d", "c", "b"), sheets.ids())
+        assertEquals(listOf(5_200.0, 5_200.0, 1.0), sheets.movements.map { it["Monto"] })
+        assertEquals(setOf("b", "c", "d"), localIds())
+    }
+
+    @Test
+    fun Y3_spreadsheetThatKeepsChanging_isLeftForLater() = test {
+        sheets.add(movement("a"), movement("b"))
+        sync()
+        database.movements().delete("a")
+        sheets.writes = 0
+        sheets.afterRead = { sheets.movements.reverse() }
+        assertEquals(SyncResult.TRY_LATER, sync())
+        assertEquals(0, sheets.writes)
+        assertEquals(1, database.movements().pendingCount().first())
+    }
+
+    @Test
     fun Y4_withoutAWaitingChange_theSpreadsheetWins() = test {
         sheets.add(movement("corregido"), movement("borrado"))
         sync()
@@ -154,8 +184,8 @@ class SynchronizerTest {
 
         val row = sheets.movements.single()
         assertEquals(serialDate(LocalDate.of(2027, 1, 1)), row["Mes"])
-        assertEquals(listOf("nuevo-1", "Ingreso", "Variable", "ARS", "Manual", "OK"),
-            listOf("ID", "Tipo", "Clase", "Moneda", "Origen", "Estado").map(row::get))
+        assertEquals(listOf("nuevo-1", "Ingreso", "Variable", "ARS", "Efectivo", "Manual", "OK"),
+            listOf("ID", "Tipo", "Clase", "Moneda", "Medio de pago", "Origen", "Estado").map(row::get))
         sheets.writes = 0
         sync()
         assertEquals("a complete row is not written again", 0, sheets.writes)
@@ -179,8 +209,25 @@ class SynchronizerTest {
     }
 
     @Test
-    fun M7_monthWrittenInTheSpreadsheet_isKept() = test {
-        sheets.add(movement("a").copy(month = YearMonth.of(2027, 2)))
+    fun M6_dateChangedByHand_movesTheMonth() = test {
+        sheets.add(movement("a"))
+        sync()
+        sheets.row("a")["Fecha"] = serialDate(LocalDate.of(2027, 2, 5))
+        sync()
+        assertEquals(YearMonth.of(2027, 2), local().single().month)
+        assertEquals(serialDate(LocalDate.of(2027, 2, 1)), sheets.row("a")["Mes"])
+    }
+
+    @Test
+    fun M3_classIsIndependentOfTheGroup() = test {
+        sheets.add(movement("a").copy(category = "Salud", movementClass = MovementClass.ONE_OFF))
+        sync()
+        assertEquals(MovementClass.ONE_OFF, local().single().movementClass)
+    }
+
+    @Test
+    fun M7_statementLine_keepsTheMonthItIsPaidIn() = test {
+        sheets.add(movement("a").copy(month = YearMonth.of(2027, 2), origin = Origin.STATEMENT))
         sync()
         assertEquals(YearMonth.of(2027, 2), local().single().month)
     }
@@ -222,6 +269,21 @@ class SynchronizerTest {
         assertEquals(setOf("bien"), localIds())
         assertEquals(SyncStatus(invalidRows = 6, detail = "Movimientos, fila 3, Categoría"), status())
         assertEquals(before, sheets.movements.map { it.toMap() })
+    }
+
+    @Test
+    fun Y6_valueThatStopsBeingValid_keepsTheLastGoodVersion() = test {
+        sheets.add(movement("a"), movement("b"))
+        sync()
+        sheets.row("a")["Categoría"] = "Mascota"
+        sync()
+        assertEquals(setOf("a", "b"), localIds())
+        assertEquals("Mascotas", local().first { it.id == "a" }.category)
+        assertEquals(1, status()?.invalidRows)
+
+        sheets.movements.removeAt(0)
+        sync()
+        assertEquals("deleted by hand", setOf("b"), localIds())
     }
 
     @Test
@@ -407,7 +469,7 @@ class SynchronizerTest {
     private suspend fun sync() = synchronizer.sync()
     private suspend fun save(movement: com.ladelpueblo.organizada.domain.Movement) =
         database.movements().save(MovementRow(movement))
-    private suspend fun local() = database.movements().recent(100).first().map { it.movement }
+    private suspend fun local() = database.movements().since(LocalDate.of(2000, 1, 1)).first().map { it.movement }
     private suspend fun localIds() = local().map { it.id }.toSet()
     private suspend fun status() = database.sync().status().first()
 }
@@ -436,6 +498,7 @@ private class FakeSheets : SheetTables {
     private val ruleHeader = rulesTab.columns.map { it.name }
     var writes = 0
     var afterWrite: suspend () -> Unit = {}
+    var afterRead: () -> Unit = {}
 
     fun add(vararg added: com.ladelpueblo.organizada.domain.Movement) = added.forEach { movements += it.toCells().toMutableMap() }
     fun ids() = movements.map { it["ID"] }
@@ -456,7 +519,7 @@ private class FakeSheets : SheetTables {
                 "Categorías" -> sheetTab(tab, index, initialValues(categoriesTab(defaultCategories)))
                 else -> sheetTab(tab, index, initialValues(paymentMethodsTab(defaultPaymentMethods)))
             }
-        }
+        }.also { afterRead() }
     }
 
     override suspend fun write(token: String, spreadsheetId: String, changes: List<TabChanges>) {

@@ -22,9 +22,9 @@ class MissingPartException(val part: String) : Exception("Missing in the spreads
 typealias Cells = Map<String, Any?>
 
 /** [index] is the position in the tab when it was read, from zero. It is only valid for the write that follows. */
-class SheetRow(val index: Int, val cells: Cells)
+data class SheetRow(val index: Int, val cells: Cells)
 
-class SheetTab(val name: String, val sheetId: Int, val columns: Map<String, Int>, val rows: List<SheetRow>)
+data class SheetTab(val name: String, val sheetId: Int, val columns: Map<String, Int>, val rows: List<SheetRow>)
 
 class TabChanges(val tab: SheetTab, val rows: List<RowChange>)
 

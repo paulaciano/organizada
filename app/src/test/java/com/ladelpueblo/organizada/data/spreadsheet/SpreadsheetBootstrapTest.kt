@@ -89,6 +89,8 @@ private class FakeDrive : SpreadsheetGateway {
 
     override suspend fun isComplete(token: String, spreadsheet: Spreadsheet) = spreadsheet in complete
 
+    override suspend fun release(token: String, spreadsheet: Spreadsheet) = error("Not used")
+
     override suspend fun fill(token: String, spreadsheet: Spreadsheet, layout: SpreadsheetLayout) {
         if (failNextFill) {
             failNextFill = false

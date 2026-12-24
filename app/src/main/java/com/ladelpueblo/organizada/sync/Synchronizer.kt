@@ -44,6 +44,8 @@ import kotlinx.coroutines.sync.withLock
 
 enum class SyncResult { DONE, TRY_LATER }
 
+private const val ATTEMPTS = 3
+
 private val syncedTabs = listOf(movementsTab, rulesTab, categoriesTab(emptyList()), paymentMethodsTab(emptyList()))
 
 /** Uploads the waiting changes and brings what changed in the spreadsheet (02-architecture.md). */
@@ -78,6 +80,12 @@ class Synchronizer(
     }
 
     private suspend fun sync(token: String, session: Session): SyncStatus {
+        repeat(ATTEMPTS) { trySync(token, session)?.let { return it } }
+        throw IOException("The spreadsheet did not stop changing")
+    }
+
+    /** Null, with nothing written, if the spreadsheet changed since it was read. */
+    private suspend fun trySync(token: String, session: Session): SyncStatus? {
         if (!sheets.exists(token, session.spreadsheetId)) return SyncStatus(SyncProblem.SPREADSHEET_MISSING)
         val (movementRows, ruleRows, categoryRows, methodRows) = sheets.read(token, session.spreadsheetId, syncedTabs)
         val invalid = mutableListOf<String>()
@@ -85,17 +93,23 @@ class Synchronizer(
         val methods = methodRows.parse(invalid) { row -> row.toPaymentMethod() }
         val pending = database.movements().pendingChanges()
         val movements = planMovements(movementRows, pending.filter { it.target == ChangeTarget.MOVEMENT }) { row, id ->
-            row.toMovement(id, categories, methods.map { it.name }.toSet(), now())
+            row.toMovement(id, categories, methods, now())
         }
         val rules = planRules(ruleRows, pending.filter { it.target == ChangeTarget.RULE }) { it.toRule(categories) }
         val changes = listOf(TabChanges(movementRows, movements.changes), TabChanges(ruleRows, rules.changes))
             .filter { it.rows.isNotEmpty() }
-        if (changes.isNotEmpty()) sheets.write(token, session.spreadsheetId, changes)
+        if (changes.isNotEmpty()) {
+            // Changes go by row number: if someone just sorted the rows, they would land on another movement (Y3).
+            val latest = sheets.read(token, session.spreadsheetId, listOf(movementsTab, rulesTab))
+            if (latest != listOf(movementRows, ruleRows)) return null
+            sheets.write(token, session.spreadsheetId, changes)
+        }
         database.sync().merge(
             session.spreadsheetId,
             uploaded = pending,
             SheetContent(
                 movements.records,
+                movements.invalidIds,
                 rules.records,
                 categories.values.mapIndexed { position, category -> CategoryRow(category, position) },
                 methods.mapIndexed { position, method -> PaymentMethodRow(method, position) },
@@ -105,7 +119,12 @@ class Synchronizer(
         return SyncStatus(invalidRows = invalid.size, detail = invalid.firstOrNull())
     }
 
-    private class Plan<T>(val changes: List<RowChange>, val records: List<T>, val invalid: List<String>)
+    private class Plan<T>(
+        val changes: List<RowChange>,
+        val records: List<T>,
+        val invalid: List<String>,
+        val invalidIds: Set<String> = emptySet(),
+    )
 
     private suspend fun planMovements(
         tab: SheetTab,
@@ -116,6 +135,7 @@ class Synchronizer(
         val changes = mutableListOf<RowChange>()
         val movements = mutableListOf<Movement>()
         val invalid = mutableListOf<String>()
+        val invalidIds = mutableSetOf<String>()
         val seen = mutableSetOf<String>()
         for (row in tab.rows) {
             // A row copied by hand repeats the ID of the original: it is another movement (Y5).
@@ -135,6 +155,7 @@ class Synchronizer(
                 row.missingCells(movement)
             } catch (e: InvalidCellException) {
                 invalid += describe(tab, row, e)
+                invalidIds += id
                 mapOf("ID" to id).filterValues { it != row.text("ID") }
             }
             if (missing.isNotEmpty()) changes += RowChange.Update(row.index, missing)
@@ -142,7 +163,7 @@ class Synchronizer(
         pending.filter { it.kind == ChangeKind.SAVE && it.key !in seen }
             .mapNotNull { local(it.key) }
             .mapTo(changes) { RowChange.Append(it.toCells()) }
-        return Plan(changes, movements, invalid)
+        return Plan(changes, movements, invalid, invalidIds)
     }
 
     private suspend fun planRules(

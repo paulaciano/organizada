@@ -38,7 +38,7 @@ flowchart LR
 | `ui` | Screens (Month, Movements, Entry, To review, More, Import), navigation, ViewModels | `domain`, `data` |
 | `domain` | Business rules with no Android dependency: text normalization and rule matching, imputed month, statement parsing from extracted text, totals checks, budget and result math, pending-statement logic | nothing |
 | `data` | Room database and DAOs, outbox, repositories, Sheets/Drive gateway, spreadsheet layout and bootstrap, PDF text extraction | `domain` |
-| `sync` | WorkManager worker: push outbox, then pull | `data` |
+| `sync` | WorkManager worker: read the spreadsheet, upload the outbox, merge into the local copy | `data` |
 
 `domain` is pure Kotlin, with no Android dependency, so its rules are tested with fast JVM unit tests. Statement parsers receive the PDF already extracted as positioned text (words with their x coordinate), so they are tested without real PDFs. Amounts are `BigDecimal` or integer cents, never floating point.
 
@@ -67,8 +67,8 @@ sequenceDiagram
 It runs when the app opens or comes back to the front, after a change, and with "Sync now". Without a connection it waits for one, even with the app closed. One sync at a time:
 
 1. Checks that the spreadsheet is not in the trash (A9) and reads its tabs. Volume is small (around a hundred movements a month), so a full read is simpler and safer than incremental reads.
-2. Finds the row of each waiting change by ID and sends all of them, plus what hand-made rows lack (Y5), in a single batch: it is applied whole or not at all.
-3. Merges what it read into the local copy in one transaction. Rows changed in the app before or during the sync keep the local version (Y4). Rules are synced the same way, found by their normalized pattern (R9), in the same batch as the movements.
+2. Finds the row of each waiting change by ID and sends all of them, plus what hand-made rows lack (Y5), in a single batch: it is applied whole or not at all. Just before sending it, reads the rows again: if anything changed, it starts over, because the batch goes by row number ([ADR-0004](adr/0004-sync-conflict-resolution.md)).
+3. Merges what it read into the local copy in one transaction. Rows changed in the app before or during the sync keep the local version (Y4), and so do rows with a value the app does not understand (Y6). Rules are synced the same way, found by their normalized pattern (R9), in the same batch as the movements.
 
 If the answer to step 2 is lost, the next sync finds those rows by ID and updates them instead of adding them again (Y9). Failures of the connection or of Google's servers are retried later; the ones only the user can solve (access lost, spreadsheet missing, a column removed) are shown in the app.
 

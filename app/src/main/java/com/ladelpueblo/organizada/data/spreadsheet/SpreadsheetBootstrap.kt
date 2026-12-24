@@ -23,6 +23,9 @@ interface SpreadsheetGateway {
 
     suspend fun isComplete(token: String, spreadsheet: Spreadsheet): Boolean
 
+    /** From now on [find] ignores it, even if it is taken out of the trash. */
+    suspend fun release(token: String, spreadsheet: Spreadsheet)
+
     /** All or nothing: it either applies the whole layout or leaves the spreadsheet as it was. */
     suspend fun fill(token: String, spreadsheet: Spreadsheet, layout: SpreadsheetLayout)
 }
@@ -42,4 +45,6 @@ class SpreadsheetBootstrap(
         gateway.fill(token, spreadsheet, newLayout())
         spreadsheet
     }
+
+    suspend fun release(token: String, spreadsheet: Spreadsheet) = oneAtATime.withLock { gateway.release(token, spreadsheet) }
 }

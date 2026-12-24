@@ -1,5 +1,6 @@
 package com.ladelpueblo.organizada.ui.entry
 
+import androidx.lifecycle.SavedStateHandle
 import com.ladelpueblo.organizada.data.local.CategoryRow
 import com.ladelpueblo.organizada.data.local.ChangeKind
 import com.ladelpueblo.organizada.data.local.MovementRow
@@ -27,6 +28,8 @@ import kotlinx.coroutines.delay
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -128,6 +131,26 @@ class EntryViewModelTest {
         assertEquals(1, syncs)
     }
 
+    @Test
+    fun formLeftHalfway_isThereIfAndroidClosesTheApp() = test {
+        val state = SavedStateHandle()
+        val closed = viewModel(state)
+        closed.open(movement("a"))
+        closed.change(closed.form.copy(amount = Amount("52", negative = true)).withDetail("Otra cosa"))
+
+        val saved = state.savedStateProvider().saveState()
+        val reopened = viewModel(SavedStateHandle.createHandle(saved, null))
+        assertTrue(reopened.isOpen)
+        assertEquals(closed.form, reopened.form)
+        assertEquals(movement("a"), reopened.entry(reopened.catalog.filterNotNull().first()).original)
+
+        closed.close()
+        assertFalse(viewModel(SavedStateHandle.createHandle(state.savedStateProvider().saveState(), null)).isOpen)
+    }
+
+    @Test
+    fun draftOfAnotherVersion_isIgnored() = assertNull(Draft.from(byteArrayOf(1, 2, 3)))
+
     private suspend fun EntryViewModel.fill(form: EntryForm, addAnother: Boolean = true) {
         val catalog = catalog.filterNotNull().first()
         change(form)
@@ -142,16 +165,20 @@ class EntryViewModelTest {
 
     private suspend fun rules() = database.movements().rules().first().map { it.rule }
 
+    private fun viewModel(savedState: SavedStateHandle) =
+        EntryViewModel(database, { syncs++ }, savedState, { now }, { throw AssertionError(it) })
+
     private fun test(block: suspend (EntryViewModel) -> Unit) = runBlocking {
         database.session().save(Session("persona@example.com", "planilla"))
         val content = SheetContent(
             emptyList(),
+            emptySet(),
             listOf(market),
             defaultCategories.mapIndexed { index, it -> CategoryRow(it, index) },
             defaultPaymentMethods.mapIndexed { index, it -> PaymentMethodRow(it, index) },
         )
         database.sync().merge("planilla", emptyList(), content)
-        val viewModel = EntryViewModel(database, { syncs++ }, { now }, { throw AssertionError(it) })
+        val viewModel = viewModel(SavedStateHandle())
         viewModel.open()
         block(viewModel)
     }

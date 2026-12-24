@@ -51,6 +51,16 @@ class GoogleSpreadsheetGatewayTest {
     }
 
     @Test
+    fun A9_replacedSpreadsheet_isNotFoundEvenOutOfTheTrash() = runTest {
+        val old = real.create("token")
+        real.release("token", old)
+        assertNull(real.find("token"))
+        val new = real.create("token")
+        assertEquals(new, real.find("token"))
+        real.release("token", Spreadsheet("deleted for good"))
+    }
+
+    @Test
     fun A3_eachVariantUsesItsOwnFolderAndSpreadsheet() = runTest {
         val spreadsheet = real.create("token")
         assertNull(development.find("token"))
@@ -89,7 +99,7 @@ class GoogleSpreadsheetGatewayTest {
     }
 }
 
-private class DriveFile(val id: String, val name: String, val parents: List<*>, val properties: Map<*, *>) {
+private class DriveFile(val id: String, val name: String, val parents: List<*>, var properties: Map<*, *>) {
     var trashed = false
 }
 
@@ -118,6 +128,12 @@ private class FakeGoogleHttp : GoogleHttp {
         val file = DriveFile("file-${files.size}", body["name"] as String, body["parents"] as List<*>, properties)
         files += file
         return JSONObject(mapOf("id" to file.id))
+    }
+
+    override suspend fun patch(token: String, url: String, body: Map<String, Any>): JSONObject {
+        val file = files.find { it.id == url.substringAfterLast('/').substringBefore('?') } ?: throw GoogleApiException(404)
+        file.properties += body["appProperties"] as Map<*, *>
+        return JSONObject()
     }
 
     private companion object {

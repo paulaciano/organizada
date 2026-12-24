@@ -13,6 +13,7 @@ import com.ladelpueblo.organizada.domain.PaymentKind
 import com.ladelpueblo.organizada.domain.PaymentMethod
 import com.ladelpueblo.organizada.domain.Rule
 import com.ladelpueblo.organizada.domain.StatementFormat
+import com.ladelpueblo.organizada.domain.cash
 import com.ladelpueblo.organizada.domain.defaultClass
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -48,16 +49,19 @@ fun Movement.toCells(): Cells = mapOf(
 fun SheetRow.toMovement(
     id: String,
     categories: Map<String, Category>,
-    paymentMethods: Set<String>,
+    paymentMethods: List<PaymentMethod>,
     now: LocalDateTime,
 ): Movement {
     val category = text("Categoría")?.let { categories[it] ?: throw InvalidCellException("Categoría") }
     val date = dateTime("Fecha")?.toLocalDate() ?: throw InvalidCellException("Fecha")
     val created = dateTime("Creado") ?: now
+    val origin = option("Origen", Origin.entries) ?: Origin.MANUAL
+    val paymentMethod = text("Medio de pago") ?: if (origin == Origin.MANUAL) paymentMethods.cash() else null
     return Movement(
         id = id,
         date = date,
-        month = dateTime("Mes")?.let(YearMonth::from) ?: YearMonth.from(date),
+        // Only a statement line can count in another month (M6, M7).
+        month = dateTime("Mes")?.takeIf { origin == Origin.STATEMENT }?.let(YearMonth::from) ?: YearMonth.from(date),
         type = category?.group?.type ?: option("Tipo", MovementType.entries) ?: throw InvalidCellException("Tipo"),
         category = category?.name,
         movementClass = option("Clase", MovementClass.entries) ?: defaultClass(category?.group),
@@ -65,9 +69,10 @@ fun SheetRow.toMovement(
         merchant = text("Comercio o destinatario").orEmpty(),
         cents = cents("Monto"),
         currency = option("Moneda", Currency.entries) ?: Currency.ARS,
-        paymentMethod = text("Medio de pago").orEmpty()
-            .also { if (it.isNotEmpty() && it !in paymentMethods) throw InvalidCellException("Medio de pago") },
-        origin = option("Origen", Origin.entries) ?: Origin.MANUAL,
+        paymentMethod = paymentMethod.orEmpty().also { name ->
+            if (name.isNotEmpty() && paymentMethods.none { it.name == name }) throw InvalidCellException("Medio de pago")
+        },
+        origin = origin,
         status = option("Estado", MovementStatus.entries)
             ?: if (category == null) MovementStatus.TO_REVIEW else MovementStatus.OK,
         created = created,

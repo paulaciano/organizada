@@ -39,8 +39,8 @@ fun SyncMessages(sync: SyncState) {
 }
 
 @Composable
-fun SyncActions(problem: SyncProblem?, onSignIn: () -> Unit, onSync: () -> Unit, onStartOver: () -> Unit) {
-    when (problem) {
+fun SyncActions(sync: SyncState, onSignIn: () -> Unit, onSync: () -> Unit, onStartOver: () -> Unit) {
+    when (sync.status?.problem) {
         null -> Unit
         SyncProblem.ACCESS_LOST -> Button(onClick = onSignIn) { Text(stringResource(R.string.sync_sign_in_again)) }
         SyncProblem.SPREADSHEET_CHANGED, SyncProblem.UNEXPECTED ->
@@ -52,7 +52,9 @@ fun SyncActions(problem: SyncProblem?, onSignIn: () -> Unit, onSync: () -> Unit,
             if (asking) {
                 ConfirmDialog(
                     question = stringResource(R.string.sync_start_over_question),
-                    warning = stringResource(R.string.sync_start_over_warning),
+                    warning = stringResource(R.string.sync_start_over_warning) + if (sync.pending == 0) "" else {
+                        " " + pluralStringResource(R.plurals.sync_start_over_pending, sync.pending, sync.pending)
+                    },
                     confirm = stringResource(R.string.sync_start_over),
                     onDismiss = { asking = false },
                     onConfirm = onStartOver,

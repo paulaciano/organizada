@@ -113,10 +113,25 @@ class SignInViewModel(
     fun startOver() {
         val current = _state.value as? SignInState.SignedIn ?: return
         start {
-            val result = access.authorize(current.email)
+            val result = release(current)
             if (result is Authorization.Granted) sessions.deleteEverything()
             resolve(result)
         }
+    }
+
+    /** So that signing in again never brings the old spreadsheet back in place of the new one. */
+    private suspend fun release(current: SignInState.SignedIn, retry: Boolean = true): Authorization {
+        val result = access.authorize(current.email)
+        if (result is Authorization.Granted) {
+            try {
+                bootstrap.release(result.token, current.spreadsheet)
+            } catch (e: GoogleApiException) {
+                if (!retry || !e.isTokenRejected) throw e
+                access.discardToken(result.token)
+                return release(current, retry = false)
+            }
+        }
+        return result
     }
 
     private suspend fun resolve(result: Authorization): SignInState = when (result) {

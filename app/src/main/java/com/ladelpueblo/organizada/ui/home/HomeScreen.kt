@@ -112,10 +112,11 @@ fun HomeScreen(
                         account.problem?.let { ProblemText(it.message) }
                         if (linkFailed) ProblemText(R.string.problem_cannot_open)
                     }
-                    SyncActions(sync.status?.problem, onSignIn, onSync, onStartOver)
+                    SyncActions(sync, onSignIn, onSync, onStartOver)
                 }
             }
-            if (movements?.isEmpty() == true) {
+            // Not before reading the spreadsheet, which may have some.
+            if (movements?.isEmpty() == true && sync.status != null && sync.status.problem == null) {
                 item { Text(stringResource(R.string.home_empty), Modifier.padding(16.dp)) }
             }
             byDay(movements.orEmpty()).forEach { (date, ofThatDay) ->

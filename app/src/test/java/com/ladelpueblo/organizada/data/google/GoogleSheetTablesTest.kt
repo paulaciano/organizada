@@ -27,6 +27,8 @@ class GoogleSheetTablesTest {
             posted += JSONObject(body)
             return JSONObject()
         }
+
+        override suspend fun patch(token: String, url: String, body: Map<String, Any>) = error("Not used")
     })
     private val methods = paymentMethodsTab(emptyList())
 

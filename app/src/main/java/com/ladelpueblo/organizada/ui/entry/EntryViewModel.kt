@@ -1,10 +1,13 @@
 package com.ladelpueblo.organizada.ui.entry
 
+import android.os.Bundle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -19,10 +22,12 @@ import com.ladelpueblo.organizada.sync.SyncScheduler
 import java.time.LocalDateTime
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -31,6 +36,7 @@ import kotlinx.coroutines.withContext
 private const val HISTORY_MONTHS = 12L
 
 private const val RECENT = 30
+private const val DRAFT = "draft"
 
 /** What to tell while the form stays open. */
 enum class SaveResult { SAVED, FAILED }
@@ -38,6 +44,7 @@ enum class SaveResult { SAVED, FAILED }
 class EntryViewModel(
     private val database: LocalDatabase,
     private val scheduler: SyncScheduler,
+    savedState: SavedStateHandle,
     private val now: () -> LocalDateTime = LocalDateTime::now,
     private val logFailure: (Exception) -> Unit = {},
 ) : ViewModel() {
@@ -56,6 +63,17 @@ class EntryViewModel(
 
     private var saving = false
 
+    init {
+        savedState.get<Bundle>(DRAFT)?.getByteArray(DRAFT)?.let(Draft::from)?.let {
+            original = it.original
+            form = it.form
+            isOpen = true
+        }
+        savedState.setSavedStateProvider(DRAFT) {
+            Bundle().apply { if (isOpen) putByteArray(DRAFT, Draft(form, original).toBytes()) }
+        }
+    }
+
     /** Null while loading. */
     val catalog: StateFlow<Catalog?> = combine(
         database.sync().categories(),
@@ -69,7 +87,7 @@ class EntryViewModel(
             rules.map { it.rule },
             history.map { it.movement },
         )
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     /** Null while loading. */
     val recent: StateFlow<List<Movement>?> = database.movements().recent(RECENT)
@@ -167,6 +185,7 @@ class EntryViewModel(
                 EntryViewModel(
                     container.database,
                     container.syncScheduler,
+                    createSavedStateHandle(),
                     logFailure = { container.logFailure("Entry", it) },
                 )
             }

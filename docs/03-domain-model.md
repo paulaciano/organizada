@@ -101,12 +101,12 @@ Enumerations:
 - **M3.** The class is independent of the group: an expense in a "Fijos" category can be Puntual, and the other way round.
 - **M4.** Amounts are positive in their natural direction (an expense goes out, income comes in, savings are set aside). A negative amount is a refund or reversal of that type: in the entry form it is typed with a minus sign or marked with the +/− button. Example: −15.000 in "Indumentaria y cuidado personal" lowers the Real of that category.
 - **M5.** A movement keeps the currency it was entered in. USD amounts are never converted and never added to ARS totals.
-- **M6.** A manual movement is imputed to the month of its date.
+- **M6.** A manual movement is imputed to the month of its date, also if the date is changed by hand in the spreadsheet.
 - **M7.** A movement from a card statement is imputed to the month of the statement's **due date** (when it is paid), whatever its purchase date. Example: a statement that closes on 23 December and is due on 4 January goes to January, including the installment of a September purchase it contains. The movement keeps its real purchase date.
 - **M8.** Status is OK or A revisar. Statement lines with no category and rows with invalid values (see Y6) are A revisar.
 - **M9.** Categories are never deleted, only deactivated. Inactive categories are not offered for new movements; existing movements keep them.
 - **M10.** The entry form does not offer credit cards as payment method: everything paid by credit card comes in only through its statement.
-- **M11.** Deleting a movement asks for confirmation. Correcting one keeps its ID, origin and creation time, and its month unless the date changes; a category or payment method that is no longer offered stays available for it.
+- **M11.** Deleting a movement asks for confirmation. Correcting one keeps its ID, origin and creation time, and becomes OK if it was A revisar. Its month follows the date (M6), except for a statement line (M7). A category or payment method that is no longer offered stays available for it, and one without a payment method is assumed to be paid in cash.
 - **M12.** Changing the category or class of a movement changes neither its rule nor any other movement, unless the user ticks "Cambiar también la regla" (R7).
 - **M13.** A movement can be split into several (same date, merchant, payment method, origin and statement; the parts must add up to the original amount).
 - **M14.** Entering a movement by hand requires an amount other than zero and a category. "¿Qué es?" (saved in Detalle) and "¿Dónde o a quién?" (saved in Comercio o destinatario) are both optional.
@@ -172,9 +172,9 @@ Enumerations:
 - **Y2.** Changes are uploaded automatically and in order when there is a connection. The app shows "Todo sincronizado" or how many changes are waiting.
 - **Y3.** Rows are always found by ID, never by row position: sorting, filtering or editing the spreadsheet by hand never makes the app change the wrong row.
 - **Y4.** Conflicts: if a row has a local change still waiting to be uploaded, the local change wins; otherwise the spreadsheet wins.
-- **Y5.** A row added by hand in the spreadsheet gets an ID from the app, and the blank cells that have an obvious value: month from the date, class (M15), ARS, Manual, status and creation time. The type always follows the category (M2). A copied row, which repeats an ID, counts as another movement. Date and amount are required.
-- **Y6.** A row with an invalid value (unknown category, unparseable amount or date, unknown payment method) is shown in A revisar with the reason, instead of failing.
-- **Y7.** The app reads the spreadsheet when it opens, after uploading changes, and on "Sincronizar ahora". Rules and corrections typed there are used from then on.
+- **Y5.** A row added by hand in the spreadsheet gets an ID from the app, and the blank cells that have an obvious value: class (M15), ARS, cash, Manual, status and creation time. The month follows the date (M6). The type always follows the category (M2). A copied row, which repeats an ID, counts as another movement: the first of the two, from the top, is taken as the original. Date and amount are required.
+- **Y6.** A row with an invalid value (unknown category, unparseable amount or date, unknown payment method) is shown in A revisar with the reason, instead of failing. Until it is corrected, the app keeps the last version it understood.
+- **Y7.** The app reads the spreadsheet when it opens, when it uploads changes, and on "Sincronizar ahora". Rules and corrections typed there are used from then on.
 - **Y8.** Signing out deletes all local data. If changes are still waiting to be uploaded, the app warns and asks for confirmation first.
 - **Y9.** Uploading a change again after an interruption never duplicates a movement.
 
@@ -188,4 +188,4 @@ Enumerations:
 - **A6.** If creating the spreadsheet is interrupted, trying again completes the same one instead of creating another.
 - **A7.** If the user does not grant access to Drive, the app explains why it needs it and offers to try again.
 - **A8.** The first sign-in needs a connection. Without one, the app says so and offers to try again. After that, the app opens and works without a connection (Y1).
-- **A9.** If the spreadsheet a phone was using is deleted or in the trash, the app says so and lets the user restore it from the trash or start again with a new, empty one. It never replaces it without asking.
+- **A9.** If the spreadsheet a phone was using is deleted or in the trash, the app says so and lets the user restore it from the trash or start again with a new, empty one. It never replaces it without asking, and says how many changes waiting to be uploaded would be lost. Once replaced, the old spreadsheet stays in Drive but the app no longer uses it, even if it is restored.

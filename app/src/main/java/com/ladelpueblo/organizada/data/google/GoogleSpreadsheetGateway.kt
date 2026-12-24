@@ -14,6 +14,8 @@ import org.json.JSONObject
 internal const val FILES_URL = "https://www.googleapis.com/drive/v3/files"
 internal const val SHEETS_URL = "https://sheets.googleapis.com/v4/spreadsheets"
 
+private const val REPLACED_MARKER = "reemplazada"
+
 internal enum class Kind(val marker: String, val mimeType: String) {
     FOLDER("carpeta", "application/vnd.google-apps.folder"),
     SPREADSHEET("finanzas", "application/vnd.google-apps.spreadsheet"),
@@ -38,6 +40,19 @@ class GoogleSpreadsheetGateway(private val http: GoogleHttp, private val variant
             .getJSONArray("sheets").objects()
             .map { it.getJSONObject("properties").optInt("sheetId") }
         http.post(token, "$url:batchUpdate?fields=spreadsheetId", mapOf("requests" to layoutRequests(layout, defaultSheetIds)))
+    }
+
+    override suspend fun release(token: String, spreadsheet: Spreadsheet) {
+        try {
+            http.patch(
+                token,
+                "$FILES_URL/${spreadsheet.id}?fields=id",
+                mapOf("appProperties" to mapOf("organizada" to REPLACED_MARKER)),
+            )
+        } catch (e: GoogleApiException) {
+            // Deleted for good, or no longer ours: it cannot be found either.
+            if (e.status != 404 && e.status != 403) throw e
+        }
     }
 
     /** The oldest one, so every phone picks the same if there were more than one. */

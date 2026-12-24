@@ -8,6 +8,8 @@ import com.ladelpueblo.organizada.data.google.GoogleAccess
 import com.ladelpueblo.organizada.data.google.GoogleApiException
 import com.ladelpueblo.organizada.data.local.Session
 import com.ladelpueblo.organizada.data.local.SessionDao
+import com.ladelpueblo.organizada.data.local.SyncProblem
+import com.ladelpueblo.organizada.data.local.SyncStatus
 import com.ladelpueblo.organizada.data.spreadsheet.Spreadsheet
 import com.ladelpueblo.organizada.data.spreadsheet.SpreadsheetBootstrap
 import com.ladelpueblo.organizada.data.spreadsheet.SpreadsheetGateway
@@ -23,7 +25,9 @@ import java.time.YearMonth
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -42,6 +46,8 @@ private val SPREADSHEET = Spreadsheet("planilla")
 class SignInViewModelTest {
     private val google = FakeGoogle()
     private val sessions = FakeSessions()
+    private val status = MutableStateFlow<SyncStatus?>(null)
+    private var syncs = 0
 
     @Before
     fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
@@ -180,11 +186,64 @@ class SignInViewModelTest {
         assertEquals(Session(EMAIL, SPREADSHEET.id), sessions.current)
     }
 
+    @Test
+    fun Y7_goingIn_syncs() {
+        google.authorize = { Authorization.Granted("token") }
+        viewModel()
+        assertEquals(1, syncs)
+    }
+
+    @Test
+    fun A7_recoveringLostAccess_keepsTheSession_whateverHappens() {
+        sessions.current = Session(EMAIL, SPREADSHEET.id)
+        google.existing = null
+        val viewModel = viewModel()
+        viewModel.signIn()
+        viewModel.onConsentResult(null)
+        assertEquals(SignedIn(EMAIL, SPREADSHEET, ACCESS_NOT_GRANTED), viewModel.state.value)
+
+        google.created = Spreadsheet("otra")
+        google.authorize = { Authorization.Granted("token") }
+        viewModel.signIn()
+        assertEquals("A9: it does not create another one", SignedIn(EMAIL, SPREADSHEET), viewModel.state.value)
+        assertEquals(listOf(EMAIL, EMAIL), google.asked)
+    }
+
+    @Test
+    fun A9_startingOver_createsAnotherSpreadsheet() {
+        sessions.current = Session(EMAIL, SPREADSHEET.id)
+        google.existing = null
+        google.created = Spreadsheet("nueva")
+        val viewModel = viewModel()
+        google.authorize = { throw IOException() }
+        viewModel.startOver()
+        assertEquals(Session(EMAIL, SPREADSHEET.id), sessions.current)
+
+        google.authorize = { Authorization.Granted("token") }
+        viewModel.startOver()
+        assertEquals(SignedIn(EMAIL, Spreadsheet("nueva")), viewModel.state.value)
+        assertEquals(Session(EMAIL, "nueva"), sessions.current)
+    }
+
+    @Test
+    fun signOut_withAccessAlreadyLost_doesNotNeedGoogle() {
+        sessions.current = Session(EMAIL, SPREADSHEET.id)
+        status.value = SyncStatus(SyncProblem.ACCESS_LOST)
+        google.onRevoke = { throw IOException() }
+        val viewModel = viewModel()
+        viewModel.signOut()
+        assertEquals(SignedOut(), viewModel.state.value)
+        assertNull(sessions.current)
+    }
+
     private fun viewModel() = SignInViewModel(
         google,
         google,
         SpreadsheetBootstrap(google) { newSpreadsheetLayout(YearMonth.of(2027, 1)) },
         sessions,
+        pendingCount = flowOf(0),
+        syncStatus = status,
+        scheduler = { syncs++ },
     )
 }
 
@@ -195,21 +254,29 @@ private class FakeSessions : SessionDao() {
     override suspend fun save(session: Session) { current = session }
     override suspend fun deleteMovements() = Unit
     override suspend fun deletePendingChanges() = Unit
+    override suspend fun deleteCategories() = Unit
+    override suspend fun deletePaymentMethods() = Unit
+    override suspend fun deleteSyncStatus() = Unit
     override suspend fun deleteSession() { current = null }
 }
 
 private class FakeGoogle : GoogleAccess, AccountReader, SpreadsheetGateway {
     val screen = object : ConsentScreen {}
+    val asked = mutableListOf<String?>()
     val discarded = mutableListOf<String>()
     var authorize: () -> Authorization = { Authorization.ConsentNeeded(screen) }
     var consent: () -> Authorization = { Authorization.Denied }
     val revoked = mutableListOf<String>()
     var onRevoke: () -> Unit = {}
     var existing: Spreadsheet? = SPREADSHEET
+    var created = SPREADSHEET
     var beforeFill: suspend () -> Unit = {}
     var email: (String) -> String = { EMAIL }
 
-    override suspend fun authorize() = authorize.invoke()
+    override suspend fun authorize(email: String?): Authorization {
+        asked += email
+        return authorize.invoke()
+    }
     override suspend fun finishConsent(result: Intent?) = consent()
     override suspend fun discardToken(token: String) { discarded += token }
     override suspend fun email(token: String) = email.invoke(token)
@@ -218,7 +285,7 @@ private class FakeGoogle : GoogleAccess, AccountReader, SpreadsheetGateway {
         revoked += email
     }
     override suspend fun find(token: String) = existing
-    override suspend fun create(token: String) = SPREADSHEET
+    override suspend fun create(token: String) = created
     override suspend fun isComplete(token: String, spreadsheet: Spreadsheet) = true
     override suspend fun fill(token: String, spreadsheet: Spreadsheet, layout: SpreadsheetLayout) = beforeFill()
 }

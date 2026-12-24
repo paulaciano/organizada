@@ -86,6 +86,6 @@ The Budget values typed by the user are the only data the app reads from this ta
 ## Reading rows edited by hand
 
 - Unknown or empty columns added by the user to the right are ignored and preserved.
-- A row without an ID gets one (Y5).
+- A row without an ID gets one, and its blank cells are completed (Y5).
 - A row with an invalid value goes to A revisar with the reason (Y6).
-- Header row and column order are recreated if missing; columns are found by header name.
+- Columns are found by header name, so they can be moved. If a tab or a column the app needs is removed or renamed, the app says which one and does not write anything until it is back.

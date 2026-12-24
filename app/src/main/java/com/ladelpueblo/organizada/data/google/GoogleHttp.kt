@@ -10,6 +10,9 @@ private const val TIMEOUT_MILLIS = 30_000
 
 class GoogleApiException(val status: Int, detail: String = "") : Exception("Google API answered $status $detail") {
     val isTokenRejected get() = status == 401
+
+    /** Too many requests, or a failure on Google's side. */
+    val isTemporary get() = status == 429 || status >= 500
 }
 
 /** Requests are built from plain maps and lists, so they can be checked without Android. */

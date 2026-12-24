@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 - After the first sign-in, the app opens without a connection.
+- Sync with the spreadsheet in both directions, also with the app closed, without duplicating movements. Rows added by hand are completed.
+- Notices for changes waiting to be uploaded, lost access, invalid values and a spreadsheet in the trash, which is no longer replaced without asking.
 
 ### Fixed
 - The release build closed as soon as it was opened.

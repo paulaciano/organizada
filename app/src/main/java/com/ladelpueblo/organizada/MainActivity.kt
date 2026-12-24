@@ -31,10 +31,24 @@ class MainActivity : ComponentActivity() {
         openConsentScreens()
         setContent {
             val state by signIn.state.collectAsState()
+            val sync by signIn.sync.collectAsState()
             OrganizadaTheme {
-                WelcomeScreen(state, onSignIn = signIn::signIn, onSignOut = signIn::signOut)
+                WelcomeScreen(
+                    state = state,
+                    sync = sync,
+                    onSignIn = signIn::signIn,
+                    onSignOut = signIn::signOut,
+                    onSync = signIn::syncNow,
+                    onStartOver = signIn::startOver,
+                )
             }
         }
+    }
+
+    // Also when coming back from the spreadsheet (Y7).
+    override fun onStart() {
+        super.onStart()
+        signIn.syncNow()
     }
 
     // Only while visible: Android may block a screen opened from the background.

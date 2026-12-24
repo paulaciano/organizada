@@ -14,4 +14,29 @@
     <string name="problem_no_connection">No hay conexión. Conectate a internet y probá de nuevo.</string>
     <string name="problem_unexpected">Algo falló al conectar con Google. Probá de nuevo en un rato.</string>
     <string name="problem_cannot_open">No hay ninguna app para abrir la planilla. La encontrás en tu Google Drive.</string>
+    <string name="sync_done">Todo sincronizado</string>
+    <plurals name="sync_pending">
+        <item quantity="one">%1$d cambio sin subir</item>
+        <item quantity="other">%1$d cambios sin subir</item>
+    </plurals>
+    <plurals name="sync_invalid_rows">
+        <item quantity="one">Hay %1$d fila de la planilla con un dato que la app no entiende: %2$s.</item>
+        <item quantity="other">Hay %1$d filas de la planilla con datos que la app no entiende. La primera: %2$s.</item>
+    </plurals>
+    <string name="sync_now">Sincronizar ahora</string>
+    <string name="sync_access_lost">Organizada ya no tiene permiso para usar tu planilla. Volvé a entrar para seguir sincronizando.</string>
+    <string name="sync_sign_in_again">Volver a entrar</string>
+    <string name="sync_spreadsheet_missing">Tu planilla está en la papelera de Drive o fue borrada. Si está en la papelera, podés recuperarla desde Drive.</string>
+    <string name="sync_restored">Ya la recuperé</string>
+    <string name="sync_start_over">Empezar con una nueva</string>
+    <string name="sync_start_over_question">¿Empezar con una planilla nueva?</string>
+    <string name="sync_start_over_warning">Va a estar vacía: los movimientos de la anterior no pasan a la nueva.</string>
+    <string name="sync_spreadsheet_changed">Falta una parte de la planilla que la app necesita: %1$s. Volvé a ponerla con ese mismo nombre y sincronizá.</string>
+    <string name="sync_unexpected">No se pudo sincronizar con la planilla. Probá de nuevo en un rato.</string>
+    <string name="sign_out_question">¿Cerrar sesión?</string>
+    <plurals name="sign_out_warning">
+        <item quantity="one">Hay %1$d cambio sin subir a la planilla. Si cerrás sesión, se pierde.</item>
+        <item quantity="other">Hay %1$d cambios sin subir a la planilla. Si cerrás sesión, se pierden.</item>
+    </plurals>
+    <string name="cancel">Cancelar</string>
 </resources>

@@ -5,7 +5,9 @@ import androidx.room3.Entity
 import androidx.room3.Index
 import androidx.room3.PrimaryKey
 import androidx.room3.ColumnTypeConverter
+import com.ladelpueblo.organizada.domain.Category
 import com.ladelpueblo.organizada.domain.Movement
+import com.ladelpueblo.organizada.domain.PaymentMethod
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.YearMonth
@@ -32,6 +34,24 @@ data class PendingChange(
 data class Session(
     val email: String,
     val spreadsheetId: String,
+    @PrimaryKey val id: Int = 0,
+)
+
+@Entity(tableName = "categories", primaryKeys = ["name"])
+data class CategoryRow(@Embedded val category: Category, val position: Int)
+
+@Entity(tableName = "payment_methods", primaryKeys = ["name"])
+data class PaymentMethodRow(@Embedded val method: PaymentMethod, val position: Int)
+
+/** What only the user can solve, or needs to know about. */
+enum class SyncProblem { ACCESS_LOST, SPREADSHEET_MISSING, SPREADSHEET_CHANGED, UNEXPECTED }
+
+/** How the last finished sync ended. [detail] says where the problem or the first invalid row is. */
+@Entity(tableName = "sync_status")
+data class SyncStatus(
+    val problem: SyncProblem? = null,
+    val detail: String? = null,
+    val invalidRows: Int = 0,
     @PrimaryKey val id: Int = 0,
 )
 

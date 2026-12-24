@@ -1,13 +1,11 @@
 package com.ladelpueblo.organizada.ui.signin
 
 import android.content.Intent
-import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import com.ladelpueblo.organizada.BuildConfig
 import com.ladelpueblo.organizada.OrganizadaApp
 import com.ladelpueblo.organizada.data.google.AccountReader
 import com.ladelpueblo.organizada.data.google.Authorization
@@ -16,8 +14,11 @@ import com.ladelpueblo.organizada.data.google.GoogleAccess
 import com.ladelpueblo.organizada.data.google.GoogleApiException
 import com.ladelpueblo.organizada.data.local.Session
 import com.ladelpueblo.organizada.data.local.SessionDao
+import com.ladelpueblo.organizada.data.local.SyncProblem
+import com.ladelpueblo.organizada.data.local.SyncStatus
 import com.ladelpueblo.organizada.data.spreadsheet.Spreadsheet
 import com.ladelpueblo.organizada.data.spreadsheet.SpreadsheetBootstrap
+import com.ladelpueblo.organizada.sync.SyncScheduler
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -26,8 +27,12 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -42,6 +47,9 @@ sealed interface SignInState {
     ) : SignInState
 }
 
+/** [status] is null until the first sync finishes. */
+data class SyncState(val pending: Int = 0, val status: SyncStatus? = null)
+
 enum class SignInProblem { ACCESS_NOT_GRANTED, NO_CONNECTION, UNEXPECTED }
 
 class SignInViewModel(
@@ -49,10 +57,16 @@ class SignInViewModel(
     private val accounts: AccountReader,
     private val bootstrap: SpreadsheetBootstrap,
     private val sessions: SessionDao,
+    pendingCount: Flow<Int>,
+    private val syncStatus: Flow<SyncStatus?>,
+    private val scheduler: SyncScheduler,
     private val logFailure: (Exception) -> Unit = {},
 ) : ViewModel() {
     private val _state = MutableStateFlow<SignInState>(SignInState.Loading)
     val state: StateFlow<SignInState> = _state.asStateFlow()
+
+    val sync: StateFlow<SyncState> = combine(pendingCount, syncStatus, ::SyncState)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, SyncState())
 
     // A channel, not state: rotating the phone must not open the consent screen twice.
     private val _consentScreens = Channel<ConsentScreen>(Channel.CONFLATED)
@@ -65,7 +79,7 @@ class SignInViewModel(
         // Until access is confirmed nobody has asked for anything, so a failure just leaves the welcome screen.
         start(onProblem = { SignInState.SignedOut(it.takeIf { hasAccess }) }) {
             // Without asking Google, so it also opens offline (A8).
-            sessions.current()?.let { return@start SignInState.SignedIn(it.email, Spreadsheet(it.spreadsheetId)) }
+            sessions.current()?.let { return@start it.signedIn() }
             when (val result = access.authorize()) {
                 is Authorization.Granted -> {
                     hasAccess = true
@@ -76,19 +90,32 @@ class SignInViewModel(
         }
     }
 
-    fun signIn() = start { resolve(access.authorize()) }
+    /** With a session, it recovers the access of that same account. */
+    fun signIn() = start { resolve(access.authorize(sessions.current()?.email)) }
 
     fun onConsentResult(result: Intent?) = start { resolve(access.finishConsent(result)) }
 
     fun signOut() {
         val current = _state.value as? SignInState.SignedIn ?: return
-        start(onProblem = { current.copy(problem = it) }) {
+        start {
             // Closing the screen halfway must not leave the data on the phone without access to it (Y8).
             withContext(NonCancellable) {
-                access.revoke(current.email)
+                if (syncStatus.first()?.problem != SyncProblem.ACCESS_LOST) access.revoke(current.email)
                 sessions.deleteEverything()
             }
             SignInState.SignedOut()
+        }
+    }
+
+    fun syncNow() = scheduler.syncSoon()
+
+    /** Leaves the lost spreadsheet and what the phone knew about it, and creates a new one (A9). */
+    fun startOver() {
+        val current = _state.value as? SignInState.SignedIn ?: return
+        start {
+            val result = access.authorize(current.email)
+            if (result is Authorization.Granted) sessions.deleteEverything()
+            resolve(result)
         }
     }
 
@@ -98,8 +125,15 @@ class SignInViewModel(
             _consentScreens.send(result.screen)
             SignInState.Loading
         }
-        Authorization.Denied -> SignInState.SignedOut(SignInProblem.ACCESS_NOT_GRANTED)
+        Authorization.Denied -> withProblem(SignInProblem.ACCESS_NOT_GRANTED)
     }
+
+    /** A failure never takes out someone who was already in. */
+    private suspend fun withProblem(problem: SignInProblem): SignInState =
+        sessions.current()?.signedIn(problem) ?: SignInState.SignedOut(problem)
+
+    private fun Session.signedIn(problem: SignInProblem? = null) =
+        SignInState.SignedIn(email, Spreadsheet(spreadsheetId), problem)
 
     private suspend fun signedIn(
         token: String,
@@ -116,14 +150,20 @@ class SignInViewModel(
     }
 
     private suspend fun open(token: String): SignInState {
+        // Its spreadsheet may be in the trash: only the user decides to create another (A9).
+        sessions.current()?.let {
+            scheduler.syncSoon()
+            return it.signedIn()
+        }
         val email = accounts.email(token)
         val spreadsheet = bootstrap.findOrCreate(token, onCreating = { _state.value = SignInState.CreatingSpreadsheet })
         sessions.save(Session(email, spreadsheet.id))
+        scheduler.syncSoon()
         return SignInState.SignedIn(email, spreadsheet)
     }
 
     private fun start(
-        onProblem: (SignInProblem) -> SignInState = { SignInState.SignedOut(it) },
+        onProblem: suspend (SignInProblem) -> SignInState = ::withProblem,
         block: suspend () -> SignInState,
     ) {
         attempt?.cancel()
@@ -152,7 +192,10 @@ class SignInViewModel(
                     accounts = container.accounts,
                     bootstrap = container.bootstrap,
                     sessions = container.database.session(),
-                    logFailure = { if (BuildConfig.DEBUG) Log.w("SignIn", "Sign-in failed", it) },
+                    pendingCount = container.database.movements().pendingCount(),
+                    syncStatus = container.database.sync().status(),
+                    scheduler = container.syncScheduler,
+                    logFailure = { container.logFailure("SignIn", it) },
                 )
             }
         }

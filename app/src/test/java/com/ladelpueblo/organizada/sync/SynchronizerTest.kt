@@ -1,0 +1,416 @@
+package com.ladelpueblo.organizada.sync
+
+import android.content.Intent
+import com.ladelpueblo.organizada.data.google.Authorization
+import com.ladelpueblo.organizada.data.google.ConsentScreen
+import com.ladelpueblo.organizada.data.google.GoogleAccess
+import com.ladelpueblo.organizada.data.google.GoogleApiException
+import com.ladelpueblo.organizada.data.local.MovementRow
+import com.ladelpueblo.organizada.data.local.Session
+import com.ladelpueblo.organizada.data.local.SyncProblem
+import com.ladelpueblo.organizada.data.local.SyncStatus
+import com.ladelpueblo.organizada.data.local.openLocalDatabase
+import com.ladelpueblo.organizada.data.spreadsheet.CellValue
+import com.ladelpueblo.organizada.data.spreadsheet.Cells
+import com.ladelpueblo.organizada.data.spreadsheet.DataTab
+import com.ladelpueblo.organizada.data.spreadsheet.RowChange
+import com.ladelpueblo.organizada.data.spreadsheet.SheetTab
+import com.ladelpueblo.organizada.data.spreadsheet.SheetTables
+import com.ladelpueblo.organizada.data.spreadsheet.categoriesTab
+import com.ladelpueblo.organizada.data.spreadsheet.movementsTab
+import com.ladelpueblo.organizada.data.spreadsheet.paymentMethodsTab
+import com.ladelpueblo.organizada.data.spreadsheet.serialDate
+import com.ladelpueblo.organizada.data.spreadsheet.sheetTab
+import com.ladelpueblo.organizada.data.spreadsheet.toCells
+import com.ladelpueblo.organizada.domain.Currency
+import com.ladelpueblo.organizada.domain.MovementClass
+import com.ladelpueblo.organizada.domain.MovementStatus
+import com.ladelpueblo.organizada.domain.MovementType
+import com.ladelpueblo.organizada.domain.defaultCategories
+import com.ladelpueblo.organizada.domain.defaultPaymentMethods
+import com.ladelpueblo.organizada.movement
+import java.io.IOException
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.YearMonth
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+
+private val SESSION = Session("persona@example.com", "planilla")
+private val NOW = LocalDateTime.of(2027, 1, 20, 10, 0)
+
+@RunWith(RobolectricTestRunner::class)
+class SynchronizerTest {
+    private val database = openLocalDatabase(RuntimeEnvironment.getApplication())
+    private val sheets = FakeSheets()
+    private val access = FakeAccess()
+    private var ids = 0
+    private val synchronizer = Synchronizer(access, sheets, database, now = { NOW }, newId = { "nuevo-${++ids}" })
+
+    @After
+    fun tearDown() = database.close()
+
+    @Test
+    fun Y2_waitingChanges_areUploaded() = test {
+        sheets.add(movement("corregido"), movement("borrado"), movement("intacto"))
+        sync()
+        save(movement("corregido").copy(cents = 5_200_000))
+        database.movements().delete("borrado")
+        save(movement("agregado").copy(cents = -1_500_050, detail = "", merchant = "=1+1"))
+        assertEquals(SyncResult.DONE, sync())
+
+        assertEquals(listOf("corregido", "intacto", "agregado"), sheets.ids())
+        assertEquals(52_000.0, sheets.row("corregido")["Monto"])
+        assertEquals(-15_000.5, sheets.row("agregado")["Monto"])
+        assertEquals("=1+1", sheets.row("agregado")["Comercio o destinatario"])
+        assertEquals(0, database.movements().pendingCount().first())
+        assertEquals(setOf("corregido", "intacto", "agregado"), localIds())
+    }
+
+    @Test
+    fun Y3_sortingAndMovingColumnsByHand_neverChangesAnotherRow() = test {
+        sheets.add(movement("a"), movement("b"), movement("c"))
+        sync()
+        sheets.movements.reverse()
+        sheets.header.reverse()
+        sheets.header.add(0, "Mis notas")
+        sheets.row("b")["Mis notas"] = "no tocar"
+        save(movement("b").copy(cents = 100))
+        sync()
+        assertEquals(listOf("c", "b", "a"), sheets.ids())
+        assertEquals(listOf(5_200.0, 1.0, 5_200.0), sheets.movements.map { it["Monto"] })
+        assertEquals("no tocar", sheets.row("b")["Mis notas"])
+    }
+
+    @Test
+    fun Y4_withoutAWaitingChange_theSpreadsheetWins() = test {
+        sheets.add(movement("corregido"), movement("borrado"))
+        sync()
+        sheets.row("corregido")["Monto"] = 10
+        sheets.movements.removeIf { it["ID"] == "borrado" }
+        sync()
+        assertEquals(listOf("corregido" to 1_000L), local().map { it.id to it.cents })
+    }
+
+    @Test
+    fun Y4_withAWaitingChange_theAppWins() = test {
+        sheets.add(movement("a"))
+        sync()
+        sheets.row("a")["Monto"] = 10
+        save(movement("a").copy(cents = 2_000))
+        sync()
+        assertEquals(20.0, sheets.row("a")["Monto"])
+        assertEquals(2_000L, local().single().cents)
+    }
+
+    @Test
+    fun Y4_changesMadeDuringTheSync_areKeptAndWait() = test {
+        sheets.add(movement("a"), movement("b"))
+        save(movement("a").copy(cents = 1_000))
+        sheets.afterWrite = {
+            save(movement("a").copy(cents = 2_000))
+            save(movement("nuevo"))
+            database.movements().delete("b")
+        }
+        sync()
+        assertEquals(mapOf("a" to 2_000L, "nuevo" to 520_000L), local().associate { it.id to it.cents })
+        assertEquals(3, database.movements().pendingCount().first())
+
+        sheets.afterWrite = {}
+        sync()
+        assertEquals(listOf("a", "nuevo"), sheets.ids())
+        assertEquals(20.0, sheets.row("a")["Monto"])
+    }
+
+    @Test
+    fun Y5_rowAddedByHand_isCompleted() = test {
+        sheets.movements += mutableMapOf(
+            "Fecha" to serialDate(LocalDate.of(2027, 1, 8)),
+            "Categoría" to "Sueldo",
+            "Monto" to 1_850_000,
+        )
+        sync()
+        val added = local().single()
+        assertEquals("nuevo-1", added.id)
+        assertEquals(YearMonth.of(2027, 1), added.month)
+        assertEquals(MovementType.INCOME, added.type)
+        assertEquals(185_000_000L, added.cents)
+        assertEquals(NOW, added.created)
+
+        val row = sheets.movements.single()
+        assertEquals(serialDate(LocalDate.of(2027, 1, 1)), row["Mes"])
+        assertEquals(listOf("nuevo-1", "Ingreso", "Variable", "ARS", "Manual", "OK"),
+            listOf("ID", "Tipo", "Clase", "Moneda", "Origen", "Estado").map(row::get))
+        sheets.writes = 0
+        sync()
+        assertEquals("a complete row is not written again", 0, sheets.writes)
+    }
+
+    @Test
+    fun Y5_rowCopiedByHand_isAnotherMovement() = test {
+        sheets.add(movement("a"), movement("a"))
+        sync()
+        assertEquals(listOf("a", "nuevo-1"), sheets.ids())
+        assertEquals(setOf("a", "nuevo-1"), localIds())
+    }
+
+    @Test
+    fun M2_categoryChangedByHand_correctsTheType() = test {
+        sheets.add(movement("a"))
+        sheets.row("a")["Categoría"] = "Compra USD"
+        sync()
+        assertEquals(MovementType.SAVINGS, local().single().type)
+        assertEquals("Ahorro", sheets.row("a")["Tipo"])
+    }
+
+    @Test
+    fun M7_monthWrittenInTheSpreadsheet_isKept() = test {
+        sheets.add(movement("a").copy(month = YearMonth.of(2027, 2)))
+        sync()
+        assertEquals(YearMonth.of(2027, 2), local().single().month)
+    }
+
+    @Test
+    fun M8_withoutCategory_isToReview() = test {
+        sheets.add(movement("a"))
+        sheets.row("a") -= listOf("Categoría", "Estado")
+        sync()
+        assertEquals(MovementStatus.TO_REVIEW, local().single().status)
+    }
+
+    @Test
+    fun M15_withoutClass_itComesFromTheGroup() = test {
+        sheets.add(movement("fijo").copy(category = "Salud"), movement("variable"))
+        sheets.movements.forEach { it -= "Clase" }
+        sync()
+        val classes = local().associate { it.id to it.movementClass }
+        assertEquals(mapOf("fijo" to MovementClass.FIXED, "variable" to MovementClass.VARIABLE), classes)
+    }
+
+    @Test
+    fun Y6_invalidValues_areReportedAndLeftAlone() = test {
+        val wrong = listOf<Pair<String, Any>>(
+            "Categoría" to "No existe",
+            "Medio de pago" to "Trueque",
+            "Monto" to "mil",
+            "Fecha" to "ayer",
+            "Fecha" to 20_270_105,
+            "Moneda" to "EUR",
+        )
+        sheets.add(movement("bien"))
+        wrong.forEachIndexed { index, (column, value) ->
+            sheets.add(movement("mal-$index"))
+            sheets.row("mal-$index")[column] = value
+        }
+        val before = sheets.movements.map { it.toMap() }
+        sync()
+        assertEquals(setOf("bien"), localIds())
+        assertEquals(SyncStatus(invalidRows = 6, detail = "Movimientos, fila 3, Categoría"), status())
+        assertEquals(before, sheets.movements.map { it.toMap() })
+    }
+
+    @Test
+    fun allFields_surviveTheRoundTrip() = test {
+        val original = movement("a").copy(
+            currency = Currency.USD,
+            cents = 1_199,
+            merchant = "Streaming Ejemplo",
+            installment = "3 de 3",
+            statementId = "visa",
+            importKey = "clave",
+        )
+        save(original)
+        sync()
+        database.session().deleteEverything()
+        database.session().save(SESSION)
+        sync()
+        assertEquals(listOf(original), local())
+    }
+
+    @Test
+    fun Y7_listsAreRead_inTheirOrder() = test {
+        sync()
+        assertEquals(defaultCategories, database.sync().categories().first().map { it.category })
+        assertEquals(defaultPaymentMethods, database.sync().paymentMethods().first().map { it.method })
+    }
+
+    @Test
+    fun Y9_uploadWhoseAnswerWasLost_isNotDuplicated() = test {
+        save(movement("a"))
+        sheets.afterWrite = { throw IOException() }
+        assertEquals(SyncResult.TRY_LATER, sync())
+        assertEquals(1, database.movements().pendingCount().first())
+
+        sheets.afterWrite = {}
+        assertEquals(SyncResult.DONE, sync())
+        assertEquals(listOf("a"), sheets.ids())
+        assertEquals(0, database.movements().pendingCount().first())
+    }
+
+    @Test
+    fun Y9_syncsAtTheSameTime_doNotDuplicate() = test {
+        save(movement("a"))
+        listOf(async { sync() }, async { sync() }).awaitAll()
+        assertEquals(listOf("a"), sheets.ids())
+    }
+
+    @Test
+    fun Y1_withoutConnection_changesWait() = test {
+        save(movement("a"))
+        access.authorize = { throw IOException() }
+        assertEquals(SyncResult.TRY_LATER, sync())
+        access.authorize = { throw GoogleApiException(503) }
+        assertEquals(SyncResult.TRY_LATER, sync())
+        assertEquals(1, database.movements().pendingCount().first())
+        assertNull(status())
+    }
+
+    @Test
+    fun A9_spreadsheetInTheTrash_isReportedAndNothingIsLost() = test {
+        sheets.add(movement("a"))
+        sync()
+        save(movement("b"))
+        sheets.exists = false
+        sync()
+        assertEquals(SyncProblem.SPREADSHEET_MISSING, status()?.problem)
+        assertEquals(setOf("a", "b"), localIds())
+
+        sheets.exists = true
+        sync()
+        assertNull(status()?.problem)
+        assertEquals(listOf("a", "b"), sheets.ids())
+    }
+
+    @Test
+    fun A7_accessLost_isReported() = test {
+        access.authorize = { Authorization.ConsentNeeded(object : ConsentScreen {}) }
+        sync()
+        assertEquals(SyncProblem.ACCESS_LOST, status()?.problem)
+        assertEquals(listOf(SESSION.email), access.asked)
+    }
+
+    @Test
+    fun rejectedToken_isDiscardedAndRequestedOnce() = test {
+        sheets.add(movement("a"))
+        sheets.acceptedToken = "new"
+        access.authorize = { Authorization.Granted(if (access.discarded.isEmpty()) "old" else "new") }
+        sync()
+        assertEquals(setOf("a"), localIds())
+
+        sheets.acceptedToken = "none"
+        sync()
+        assertEquals(SyncProblem.ACCESS_LOST, status()?.problem)
+    }
+
+    @Test
+    fun removedColumn_isReportedWithoutWriting() = test {
+        sheets.add(movement("a"))
+        sheets.header.remove("Monto")
+        save(movement("b"))
+        sync()
+        assertEquals(SyncStatus(SyncProblem.SPREADSHEET_CHANGED, "Movimientos, Monto"), status())
+        assertEquals(0, sheets.writes)
+    }
+
+    @Test
+    fun Y8_signingOutDuringASync_leavesNothing() = test {
+        sheets.add(movement("a"))
+        save(movement("b"))
+        sheets.afterWrite = { database.session().deleteEverything() }
+        sync()
+        assertTrue(local().isEmpty())
+        assertNull(status())
+        assertTrue(database.sync().categories().first().isEmpty())
+    }
+
+    private fun test(block: suspend kotlinx.coroutines.CoroutineScope.() -> Unit) = runTest {
+        database.session().save(SESSION)
+        block()
+    }
+
+    private suspend fun sync() = synchronizer.sync()
+    private suspend fun save(movement: com.ladelpueblo.organizada.domain.Movement) =
+        database.movements().save(MovementRow(movement))
+    private suspend fun local() = database.movements().recent(100).first().map { it.movement }
+    private suspend fun localIds() = local().map { it.id }.toSet()
+    private suspend fun status() = database.sync().status().first()
+}
+
+private class FakeAccess : GoogleAccess {
+    val asked = mutableListOf<String?>()
+    val discarded = mutableListOf<String>()
+    var authorize: () -> Authorization = { Authorization.Granted("token") }
+
+    override suspend fun authorize(email: String?): Authorization {
+        asked += email
+        return authorize.invoke()
+    }
+    override suspend fun finishConsent(result: Intent?) = error("Not used")
+    override suspend fun discardToken(token: String) { discarded += token }
+    override suspend fun revoke(email: String) = error("Not used")
+}
+
+/** Keeps the movements as rows and applies the changes by position, like the real spreadsheet. */
+private class FakeSheets : SheetTables {
+    val header: MutableList<String> = movementsTab.columns.map { it.name }.toMutableList()
+    val movements = mutableListOf<MutableMap<String, Any?>>()
+    var exists = true
+    var acceptedToken: String? = null
+    var writes = 0
+    var afterWrite: suspend () -> Unit = {}
+
+    fun add(vararg added: com.ladelpueblo.organizada.domain.Movement) = added.forEach { movements += it.toCells().toMutableMap() }
+    fun ids() = movements.map { it["ID"] }
+    fun row(id: String) = movements.first { it["ID"] == id }
+
+    override suspend fun exists(token: String, spreadsheetId: String): Boolean {
+        if (acceptedToken != null && token != acceptedToken) throw GoogleApiException(401)
+        return exists
+    }
+
+    override suspend fun read(token: String, spreadsheetId: String, tabs: List<DataTab>): List<SheetTab> {
+        val values = listOf(header.toList()) + movements.map { row -> header.map(row::get) }
+        yield()
+        return tabs.mapIndexed { index, tab ->
+            when (tab.name) {
+                "Movimientos" -> sheetTab(tab, index, values)
+                "Categorías" -> sheetTab(tab, index, initialValues(categoriesTab(defaultCategories)))
+                else -> sheetTab(tab, index, initialValues(paymentMethodsTab(defaultPaymentMethods)))
+            }
+        }
+    }
+
+    override suspend fun write(token: String, spreadsheetId: String, tab: SheetTab, changes: List<RowChange>) {
+        writes++
+        val rows: List<MutableMap<String, Any?>> = movements.toList()
+        changes.forEach { change ->
+            when (change) {
+                is RowChange.Update -> rows[change.index - 1].putAll(change.cells)
+                is RowChange.Append -> movements += change.cells.toMutableMap()
+                is RowChange.Delete -> movements.removeIf { it === rows[change.index - 1] }
+            }
+        }
+        afterWrite()
+    }
+
+    private fun initialValues(tab: DataTab): List<List<Any?>> = listOf(tab.columns.map { it.name }) + tab.rows.map { row ->
+        row.map { cell ->
+            when (cell) {
+                is CellValue.Text -> cell.value
+                is CellValue.Number -> cell.value
+                else -> ""
+            }
+        }
+    }
+}

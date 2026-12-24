@@ -172,7 +172,7 @@ Enumerations:
 - **Y2.** Changes are uploaded automatically and in order when there is a connection. The app shows "Todo sincronizado" or how many changes are waiting.
 - **Y3.** Rows are always found by ID, never by row position: sorting, filtering or editing the spreadsheet by hand never makes the app change the wrong row.
 - **Y4.** Conflicts: if a row has a local change still waiting to be uploaded, the local change wins; otherwise the spreadsheet wins.
-- **Y5.** A row added by hand in the spreadsheet without an ID gets one from the app.
+- **Y5.** A row added by hand in the spreadsheet gets an ID from the app, and the blank cells that have an obvious value: month from the date, class (M15), ARS, Manual, status and creation time. The type always follows the category (M2). A copied row, which repeats an ID, counts as another movement. Date and amount are required.
 - **Y6.** A row with an invalid value (unknown category, unparseable amount or date, unknown payment method) is shown in A revisar with the reason, instead of failing.
 - **Y7.** The app reads the spreadsheet when it opens, after uploading changes, and on "Sincronizar ahora". Rules and corrections typed there are used from then on.
 - **Y8.** Signing out deletes all local data. If changes are still waiting to be uploaded, the app warns and asks for confirmation first.

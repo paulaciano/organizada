@@ -12,6 +12,7 @@ import com.ladelpueblo.organizada.OrganizadaApp
 import com.ladelpueblo.organizada.data.local.LocalDatabase
 import com.ladelpueblo.organizada.data.local.MovementRow
 import com.ladelpueblo.organizada.data.local.RuleRow
+import com.ladelpueblo.organizada.domain.Movement
 import com.ladelpueblo.organizada.domain.Rule
 import com.ladelpueblo.organizada.domain.normalize
 import com.ladelpueblo.organizada.sync.SyncScheduler
@@ -22,13 +23,17 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private const val HISTORY_MONTHS = 12L
 
-enum class SaveResult { SAVED, SAVED_AND_CLOSE, FAILED }
+private const val RECENT = 30
+
+/** What to tell while the form stays open. */
+enum class SaveResult { SAVED, FAILED }
 
 class EntryViewModel(
     private val database: LocalDatabase,
@@ -39,6 +44,11 @@ class EntryViewModel(
     // Compose state and not a flow: a text field must see each letter at once.
     var form by mutableStateOf(EntryForm())
         private set
+
+    var isOpen by mutableStateOf(false)
+        private set
+
+    private var original by mutableStateOf<Movement?>(null)
 
     /** Until the screen handles it. */
     var result by mutableStateOf<SaveResult?>(null)
@@ -61,9 +71,21 @@ class EntryViewModel(
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    fun open() {
-        form = EntryForm()
+    /** Null while loading. */
+    val recent: StateFlow<List<Movement>?> = database.movements().recent(RECENT)
+        .map { rows -> rows.map { it.movement } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** With a [movement], to correct it. */
+    fun open(movement: Movement? = null) {
+        original = movement
+        form = movement?.toForm() ?: EntryForm()
         result = null
+        isOpen = true
+    }
+
+    fun close() {
+        isOpen = false
     }
 
     fun change(form: EntryForm) {
@@ -74,27 +96,47 @@ class EntryViewModel(
         result = null
     }
 
-    fun entry(catalog: Catalog) = Entry(form, catalog, now().toLocalDate())
+    fun entry(catalog: Catalog) = Entry(form, catalog, now().toLocalDate(), original)
 
     /** Saves [entry], which is what the screen was showing. */
     fun save(entry: Entry, addAnother: Boolean) {
-        if (saving || !entry.canSave) return
+        if (!entry.canSave) return
+        write {
+            val rules = rulesToSave(entry).map { RuleRow(it) }
+            database.movements().save(MovementRow(entry.toMovement(UUID.randomUUID().toString(), now())), rules)
+            if (addAnother) {
+                form = entry.form.next()
+                result = SaveResult.SAVED
+            } else {
+                close()
+            }
+        }
+    }
+
+    /** The movement being corrected. The screen has already asked (M11). */
+    fun delete() {
+        val id = original?.id ?: return
+        write {
+            database.movements().delete(id)
+            close()
+        }
+    }
+
+    private fun write(block: suspend () -> Unit) {
+        if (saving) return
         saving = true
         viewModelScope.launch {
-            result = try {
+            try {
                 // Leaving the app right after the tap must not lose it.
                 withContext(NonCancellable) {
-                    val rules = rulesToSave(entry).map { RuleRow(it) }
-                    database.movements().save(MovementRow(entry.toMovement(UUID.randomUUID().toString(), now())), rules)
+                    block()
                     scheduler.syncSoon()
                 }
-                form = if (addAnother) entry.form.next() else EntryForm()
-                if (addAnother) SaveResult.SAVED else SaveResult.SAVED_AND_CLOSE
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 logFailure(e)
-                SaveResult.FAILED
+                result = SaveResult.FAILED
             } finally {
                 saving = false
             }

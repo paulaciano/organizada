@@ -98,16 +98,26 @@ data class EntryForm(
     private fun clean(text: String) = text.replace('\n', ' ').take(MAX_TEXT)
 }
 
+/** A movement as it was saved: everything counts as chosen, so no rule changes it on its own. */
+fun Movement.toForm() = EntryForm(
+    type = type,
+    amount = Amount.of(cents),
+    detail = detail,
+    merchant = merchant,
+    category = category,
+    movementClass = movementClass,
+    paymentMethod = paymentMethod,
+    date = date,
+    currency = currency,
+)
+
 /** What the form can offer. [history] goes from the newest to the oldest. */
 class Catalog(
-    categories: List<Category> = emptyList(),
+    private val allCategories: List<Category> = emptyList(),
     paymentMethods: List<PaymentMethod> = emptyList(),
     rules: List<Rule> = emptyList(),
     private val history: List<Movement> = emptyList(),
 ) {
-    /** M9 */
-    val categories = categories.filter { it.active }
-
     /** M10 */
     val paymentMethods = paymentMethods.filter { it.active && it.kind != PaymentKind.CREDIT }.map { it.name }
 
@@ -129,7 +139,8 @@ class Catalog(
             )
         }
 
-    fun categoriesOf(type: MovementType) = categories.filter { it.group.type == type }
+    fun categoriesOf(type: MovementType, keeping: String? = null) =
+        allCategories.filter { it.group.type == type && (it.active || it.name == keeping) }
 
     /** The most used by hand lately, completed in the order of the spreadsheet. */
     fun frequentCategories(type: MovementType, today: LocalDate): List<String> {
@@ -160,9 +171,17 @@ class Catalog(
     }
 }
 
-/** The form completed with what the app proposes: what the screen shows is exactly what is saved. */
-class Entry(val form: EntryForm, val catalog: Catalog, val today: LocalDate) {
-    private val categories = catalog.categoriesOf(form.type).associateBy { it.name }
+/**
+ * The form completed with what the app proposes: what the screen shows is exactly what is saved.
+ * [original] is the movement being corrected, or null for a new one.
+ */
+class Entry(val form: EntryForm, val catalog: Catalog, val today: LocalDate, val original: Movement? = null) {
+    /** With the original one even if it is no longer offered (M9). */
+    val categories: List<Category> = catalog.categoriesOf(form.type, keeping = original?.category)
+
+    /** With the original one, which may be a card typed in the spreadsheet (M10). */
+    val paymentMethods: List<String> =
+        (catalog.paymentMethods + listOfNotNull(original?.paymentMethod?.ifEmpty { null })).distinct()
     private val rule = catalog.rules.find(form.typedDetail, form.merchant)
 
     // What it is goes before the merchant (R10), also when it is only a detail used before.
@@ -170,13 +189,13 @@ class Entry(val form: EntryForm, val catalog: Catalog, val today: LocalDate) {
     private val proposedCategory = if (chosenDetail?.category != null) chosenDetail.category else rule?.category
     private val proposedClass = if (chosenDetail?.category != null) chosenDetail.movementClass else rule?.movementClass
 
-    val category: String? = (form.category ?: proposedCategory)?.takeIf { it in categories }
+    val category: String? = (form.category ?: proposedCategory)?.takeIf { name -> categories.any { it.name == name } }
 
     val movementClass: MovementClass = form.movementClass
         ?: proposedClass?.takeIf { category != null && category == proposedCategory }
-        ?: defaultClass(categories[category]?.group)
+        ?: defaultClass(categories.find { it.name == category }?.group)
 
-    val paymentMethod: String? = form.paymentMethod?.takeIf { it in catalog.paymentMethods }
+    val paymentMethod: String? = form.paymentMethod?.takeIf { it in paymentMethods }
         ?: catalog.usualPaymentMethod(form.type)
 
     val date: LocalDate = form.date ?: today
@@ -186,11 +205,13 @@ class Entry(val form: EntryForm, val catalog: Catalog, val today: LocalDate) {
         if (category == null || category in it) it else listOf(category) + it
     }
 
+    val hasChanges: Boolean = if (original == null) !form.isBlank else form != original.toForm()
+
     /** The rule that gave the category, to count its use (R6). */
-    val usedRule: Rule? = rule?.takeIf { category != null && it.category == category }
+    val usedRule: Rule? = rule?.takeIf { original == null && category != null && it.category == category }
 
     val offer: RememberOffer? = category?.let {
-        catalog.rules.offerToRemember(form.typedDetail, form.merchant, it, movementClass, isNew = true)
+        catalog.rules.offerToRemember(form.typedDetail, form.merchant, it, movementClass, isNew = original == null)
     }
 
     val remembers: Boolean = offer != null && (form.remember ?: offer.checked)
@@ -203,11 +224,11 @@ class Entry(val form: EntryForm, val catalog: Catalog, val today: LocalDate) {
         TextField.MERCHANT -> catalog.suggestions(field, form.merchant, form.type)
     }
 
-    /** Only when [canSave]. */
-    fun toMovement(id: String, now: LocalDateTime) = Movement(
-        id = id,
+    /** Only when [canSave]. A corrected movement keeps its own ID and everything the form does not show. */
+    fun toMovement(newId: String, now: LocalDateTime) = Movement(
+        id = original?.id ?: newId,
         date = date,
-        month = YearMonth.from(date),
+        month = if (original?.date == date) original.month else YearMonth.from(date),
         type = form.type,
         category = checkNotNull(category),
         movementClass = movementClass,
@@ -216,9 +237,12 @@ class Entry(val form: EntryForm, val catalog: Catalog, val today: LocalDate) {
         cents = form.amount.cents,
         currency = form.currency,
         paymentMethod = checkNotNull(paymentMethod),
-        origin = Origin.MANUAL,
+        origin = original?.origin ?: Origin.MANUAL,
         status = MovementStatus.OK,
-        created = now,
+        created = original?.created ?: now,
         modified = now,
+        installment = original?.installment,
+        statementId = original?.statementId,
+        importKey = original?.importKey,
     )
 }

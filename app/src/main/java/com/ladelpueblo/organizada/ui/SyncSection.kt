@@ -47,45 +47,41 @@ fun SyncActions(problem: SyncProblem?, onSignIn: () -> Unit, onSync: () -> Unit,
             Button(onClick = onSync) { Text(stringResource(R.string.sync_now)) }
         SyncProblem.SPREADSHEET_MISSING -> {
             Button(onClick = onSync) { Text(stringResource(R.string.sync_restored)) }
-            ConfirmedTextButton(
-                label = stringResource(R.string.sync_start_over),
-                question = stringResource(R.string.sync_start_over_question),
-                warning = stringResource(R.string.sync_start_over_warning),
-                onConfirm = onStartOver,
-            )
+            var asking by rememberSaveable { mutableStateOf(false) }
+            TextButton(onClick = { asking = true }) { Text(stringResource(R.string.sync_start_over)) }
+            if (asking) {
+                ConfirmDialog(
+                    question = stringResource(R.string.sync_start_over_question),
+                    warning = stringResource(R.string.sync_start_over_warning),
+                    confirm = stringResource(R.string.sync_start_over),
+                    onDismiss = { asking = false },
+                    onConfirm = onStartOver,
+                )
+            }
         }
     }
 }
 
-/** Asks first only when something would be lost (Y8). */
 @Composable
-fun SignOutButton(pending: Int, onSignOut: () -> Unit) = ConfirmedTextButton(
-    label = stringResource(R.string.sign_out),
-    question = stringResource(R.string.sign_out_question),
-    warning = if (pending == 0) null else pluralStringResource(R.plurals.sign_out_warning, pending, pending),
-    onConfirm = onSignOut,
+fun ConfirmDialog(
+    question: String,
+    confirm: String,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+    warning: String? = null,
+    dismiss: String = stringResource(R.string.cancel),
+) = AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text(question) },
+    text = warning?.let { { Text(it) } },
+    confirmButton = {
+        TextButton(onClick = {
+            onDismiss()
+            onConfirm()
+        }) { Text(confirm) }
+    },
+    dismissButton = { TextButton(onClick = onDismiss) { Text(dismiss) } },
 )
-
-/** Without a [warning] it does not ask. */
-@Composable
-private fun ConfirmedTextButton(label: String, question: String, warning: String?, onConfirm: () -> Unit) {
-    var asking by rememberSaveable { mutableStateOf(false) }
-    TextButton(onClick = { if (warning == null) onConfirm() else asking = true }) { Text(label) }
-    if (asking && warning != null) {
-        AlertDialog(
-            onDismissRequest = { asking = false },
-            title = { Text(question) },
-            text = { Text(warning) },
-            confirmButton = {
-                TextButton(onClick = {
-                    asking = false
-                    onConfirm()
-                }) { Text(label) }
-            },
-            dismissButton = { TextButton(onClick = { asking = false }) { Text(stringResource(R.string.cancel)) } },
-        )
-    }
-}
 
 @Composable
 private fun QuietText(text: String) = Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant)

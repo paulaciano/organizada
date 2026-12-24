@@ -1,6 +1,8 @@
 package com.ladelpueblo.organizada.ui.entry
 
 import com.ladelpueblo.organizada.data.local.CategoryRow
+import com.ladelpueblo.organizada.data.local.ChangeKind
+import com.ladelpueblo.organizada.data.local.MovementRow
 import com.ladelpueblo.organizada.data.local.PaymentMethodRow
 import com.ladelpueblo.organizada.data.local.Session
 import com.ladelpueblo.organizada.data.local.SheetContent
@@ -9,6 +11,7 @@ import com.ladelpueblo.organizada.domain.MovementClass
 import com.ladelpueblo.organizada.domain.Rule
 import com.ladelpueblo.organizada.domain.defaultCategories
 import com.ladelpueblo.organizada.domain.defaultPaymentMethods
+import com.ladelpueblo.organizada.movement
 import java.time.LocalDate
 import java.time.LocalDateTime
 import kotlinx.coroutines.Dispatchers
@@ -23,6 +26,7 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.delay
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -49,8 +53,7 @@ class EntryViewModelTest {
     @Test
     fun Y1_saving_leavesTheMovementWaitingAndAsksForASync() = test { viewModel ->
         viewModel.fill(EntryForm(amount = Amount("5200"), category = "Mascotas"), addAnother = false)
-        assertEquals(SaveResult.SAVED_AND_CLOSE, viewModel.result)
-        assertEquals(EntryForm(), viewModel.form)
+        assertFalse(viewModel.isOpen)
         assertEquals(listOf(520_000L), movements().map { it.cents })
         assertEquals(1, database.movements().pendingCount().first())
         assertEquals(1, syncs)
@@ -103,6 +106,28 @@ class EntryViewModelTest {
         )
     }
 
+    @Test
+    fun Y1_correcting_replacesTheMovement() = test { viewModel ->
+        database.movements().save(MovementRow(movement("a")))
+        viewModel.open(viewModel.recent.first { it?.size == 1 }?.single())
+        viewModel.fill(viewModel.form.copy(amount = Amount("52000")), addAnother = false)
+        assertEquals(listOf(movement("a").copy(cents = 5_200_000, modified = now)), movements())
+        assertEquals(1, database.movements().pendingCount().first())
+        assertEquals(1, syncs)
+    }
+
+    @Test
+    fun M11_deleting_leavesTheDeletionWaiting() = test { viewModel ->
+        database.movements().save(MovementRow(movement("a")))
+        viewModel.open(movement("a"))
+        viewModel.delete()
+        viewModel.awaitResult()
+        assertFalse(viewModel.isOpen)
+        assertEquals(emptyList<Any>(), movements())
+        assertEquals(listOf("a" to ChangeKind.DELETE), database.movements().pendingChanges().map { it.key to it.kind })
+        assertEquals(1, syncs)
+    }
+
     private suspend fun EntryViewModel.fill(form: EntryForm, addAnother: Boolean = true) {
         val catalog = catalog.filterNotNull().first()
         change(form)
@@ -111,7 +136,7 @@ class EntryViewModelTest {
         awaitResult()
     }
 
-    private suspend fun EntryViewModel.awaitResult() = withTimeout(5_000) { while (result == null) delay(5) }
+    private suspend fun EntryViewModel.awaitResult() = withTimeout(5_000) { while (isOpen && result == null) delay(5) }
 
     private suspend fun movements() = database.movements().recent(10).first().map { it.movement }
 

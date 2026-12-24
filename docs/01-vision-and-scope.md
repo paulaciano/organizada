@@ -32,7 +32,7 @@ Two optional fields describe the movement: **"¿Qué es?"** (what was bought) an
 
 An amount in dollars stays in dollars; the app never converts it.
 
-A movement entered by mistake can be corrected with the same form, or deleted.
+The last movements entered by hand are listed as soon as the app opens. Tapping one opens it in the same form, to correct or delete it.
 
 ### Month view ("Mes", home screen)
 For the selected month: income, expenses, savings and the month's result (red if negative); the status of each credit card's statement; Budget vs Real per category grouped as in the spreadsheet, with a progress bar; the USD movements apart, when there are any. The Budget can be changed here, for that month or also for the following ones. While a statement due that month is missing, the screen warns that the Real is not complete yet.

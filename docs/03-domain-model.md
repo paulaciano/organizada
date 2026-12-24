@@ -106,7 +106,7 @@ Enumerations:
 - **M8.** Status is OK or A revisar. Statement lines with no category and rows with invalid values (see Y6) are A revisar.
 - **M9.** Categories are never deleted, only deactivated. Inactive categories are not offered for new movements; existing movements keep them.
 - **M10.** The entry form does not offer credit cards as payment method: everything paid by credit card comes in only through its statement.
-- **M11.** Deleting a movement asks for confirmation.
+- **M11.** Deleting a movement asks for confirmation. Correcting one keeps its ID, origin and creation time, and its month unless the date changes; a category or payment method that is no longer offered stays available for it.
 - **M12.** Changing the category or class of a movement changes neither its rule nor any other movement, unless the user ticks "Cambiar también la regla" (R7).
 - **M13.** A movement can be split into several (same date, merchant, payment method, origin and statement; the parts must add up to the original amount).
 - **M14.** Entering a movement by hand requires an amount other than zero and a category. "¿Qué es?" (saved in Detalle) and "¿Dónde o a quién?" (saved in Comercio o destinatario) are both optional.

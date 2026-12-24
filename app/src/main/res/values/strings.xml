@@ -39,4 +39,33 @@
         <item quantity="other">Hay %1$d cambios sin subir a la planilla. Si cerrás sesión, se pierden.</item>
     </plurals>
     <string name="cancel">Cancelar</string>
+    <string name="accept">Aceptar</string>
+    <string name="today">Hoy</string>
+    <string name="yesterday">Ayer</string>
+    <string name="currency_ars">Pesos</string>
+    <string name="currency_usd">Dólares</string>
+    <string name="add_movement">Cargar</string>
+    <string name="entry_title">Cargar</string>
+    <string name="entry_close">Cerrar</string>
+    <string name="entry_amount">Monto</string>
+    <string name="entry_refund">Es una devolución</string>
+    <string name="entry_refund_hint">Es una devolución: resta en lugar de sumar.</string>
+    <string name="entry_detail">¿Qué es?</string>
+    <string name="entry_merchant">¿Dónde o a quién?</string>
+    <string name="entry_category">Categoría</string>
+    <string name="entry_all_categories">Ver todas</string>
+    <string name="entry_no_categories">Todavía no se leyeron las categorías de tu planilla. Conectate a internet un momento.</string>
+    <string name="entry_payment_method">Medio de pago</string>
+    <string name="entry_date">Fecha</string>
+    <string name="entry_more">Cambiar clase o moneda</string>
+    <string name="entry_hide_more">Ocultar</string>
+    <string name="entry_remember">Recordar “%1$s” para la próxima</string>
+    <string name="entry_change_rule">Cambiar también la regla “%1$s”</string>
+    <string name="entry_save">Guardar</string>
+    <string name="entry_save_and_add">Guardar y otro</string>
+    <string name="entry_saved">Guardado</string>
+    <string name="entry_failed">No se pudo guardar. Probá de nuevo.</string>
+    <string name="entry_discard_question">¿Descartar lo que cargaste?</string>
+    <string name="entry_discard">Descartar</string>
+    <string name="entry_keep_editing">Seguir cargando</string>
 </resources>

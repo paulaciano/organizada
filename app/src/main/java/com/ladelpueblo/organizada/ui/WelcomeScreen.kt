@@ -15,6 +15,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -44,6 +45,7 @@ import com.ladelpueblo.organizada.ui.signin.SyncState
 fun WelcomeScreen(
     state: SignInState,
     sync: SyncState,
+    onAdd: () -> Unit,
     onSignIn: () -> Unit,
     onSignOut: () -> Unit,
     onSync: () -> Unit,
@@ -86,7 +88,8 @@ fun WelcomeScreen(
                 }
                 is SignInState.SignedIn -> {
                     SyncActions(sync.status?.problem, onSignIn, onSync, onStartOver)
-                    Button(onClick = { linkFailed = !browser.tryToOpen(state.spreadsheet.url) }) {
+                    Button(onClick = onAdd) { Text(stringResource(R.string.add_movement)) }
+                    OutlinedButton(onClick = { linkFailed = !browser.tryToOpen(state.spreadsheet.url) }) {
                         Text(stringResource(R.string.open_spreadsheet))
                     }
                     Text(

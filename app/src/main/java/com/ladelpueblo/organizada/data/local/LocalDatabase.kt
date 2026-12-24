@@ -14,6 +14,7 @@ import androidx.room3.Upsert
 import androidx.sqlite.driver.AndroidSQLiteDriver
 import com.ladelpueblo.organizada.domain.Movement
 import com.ladelpueblo.organizada.domain.Rule
+import java.time.LocalDate
 import kotlinx.coroutines.flow.Flow
 
 @Database(
@@ -49,6 +50,10 @@ abstract class MovementDao {
     @Query("SELECT * FROM movements ORDER BY created DESC LIMIT :limit")
     abstract fun recent(limit: Int): Flow<List<MovementRow>>
 
+    /** The newest first. */
+    @Query("SELECT * FROM movements WHERE date >= :from ORDER BY created DESC")
+    abstract fun since(from: LocalDate): Flow<List<MovementRow>>
+
     /** In the order they have to be uploaded (Y2). */
     @Query("SELECT * FROM pending_changes ORDER BY sequence")
     abstract suspend fun pendingChanges(): List<PendingChange>
@@ -72,12 +77,14 @@ abstract class MovementDao {
         enqueue(PendingChange(ChangeTarget.MOVEMENT, row.movement.id, ChangeKind.SAVE))
     }
 
-    /** With the rule that the movement used, created or changed. */
+    /** With the rules that the movement used, created or changed. */
     @Transaction
-    open suspend fun save(row: MovementRow, rule: RuleRow) {
+    open suspend fun save(row: MovementRow, rules: List<RuleRow>) {
         save(row)
-        upsert(rule)
-        enqueue(PendingChange(ChangeTarget.RULE, rule.key, ChangeKind.SAVE))
+        rules.forEach {
+            upsert(it)
+            enqueue(PendingChange(ChangeTarget.RULE, it.key, ChangeKind.SAVE))
+        }
     }
 
     @Transaction

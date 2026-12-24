@@ -375,8 +375,8 @@ class SynchronizerTest {
         val day = LocalDate.of(2027, 1, 5)
         val changed = Rule("súper del barrio", "Supermercado", MovementClass.VARIABLE).usedOn(day)
         val created = Rule("Comida mascotas", "Mascotas", MovementClass.VARIABLE)
-        database.movements().save(MovementRow(movement("a")), RuleRow(changed))
-        database.movements().save(MovementRow(movement("b")), RuleRow(created))
+        database.movements().save(MovementRow(movement("a")), listOf(RuleRow(changed)))
+        database.movements().save(MovementRow(movement("b")), listOf(RuleRow(created)))
         assertEquals("only movements are counted", 2, database.movements().pendingCount().first())
         sync()
         assertEquals(listOf("Supermercado", "Regalos", "Mascotas"), sheets.rules.map { it["Categoría"] })
@@ -392,7 +392,7 @@ class SynchronizerTest {
         sheets.rules += mutableMapOf("Patrón" to "mate", "Categoría" to "Extras")
         save(movement("a"))
         val changed = Rule("mate", "Regalos", MovementClass.VARIABLE)
-        sheets.afterWrite = { database.movements().save(MovementRow(movement("b")), RuleRow(changed)) }
+        sheets.afterWrite = { database.movements().save(MovementRow(movement("b")), listOf(RuleRow(changed))) }
         sync()
         assertEquals(setOf(changed), rules())
     }

@@ -1,0 +1,252 @@
+package com.ladelpueblo.organizada.ui.entry
+
+import androidx.compose.ui.text.AnnotatedString
+import com.ladelpueblo.organizada.domain.Category
+import com.ladelpueblo.organizada.domain.CategoryGroup
+import com.ladelpueblo.organizada.domain.Currency
+import com.ladelpueblo.organizada.domain.Movement
+import com.ladelpueblo.organizada.domain.MovementClass
+import com.ladelpueblo.organizada.domain.MovementType
+import com.ladelpueblo.organizada.domain.Origin
+import com.ladelpueblo.organizada.domain.Rule
+import com.ladelpueblo.organizada.domain.defaultCategories
+import com.ladelpueblo.organizada.domain.defaultPaymentMethods
+import com.ladelpueblo.organizada.movement
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.YearMonth
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class EntryFormTest {
+    private val today = LocalDate.of(2027, 1, 5)
+    private val pets = Rule("comida mascotas", "Mascotas", MovementClass.VARIABLE, timesUsed = 3)
+    private val market = Rule("súper centro", "Supermercado", MovementClass.FIXED, "Compra de la semana", timesUsed = 9)
+
+    @Test
+    fun amount_isReadAsItIsTyped() {
+        val examples = mapOf(
+            "" to 0L,
+            "12500" to 1_250_000L,
+            "12500,5" to 1_250_050L,
+            "12.500" to 1_250_000L,
+            "1.250.000" to 125_000_000L,
+            "$ 12.500,50" to 1_250_050L,
+            "12.5" to 1_250L,
+            "12,509" to 1_250L,
+            "," to 0L,
+            ",5" to 50L,
+            "007" to 700L,
+            "0.500" to 50_000L,
+            "9999999999999999999" to 99_999_999_999_900L,
+        )
+        assertEquals(examples, examples.mapValues { Amount().typed(it.key).cents })
+    }
+
+    @Test
+    fun amount_typedKeyByKey_endsTheSame() {
+        val typed = "1.250.000,75".fold(Amount()) { amount, key -> amount.typed(amount.digits + key) }
+        assertEquals(125_000_075L, typed.cents)
+    }
+
+    @Test
+    fun M4_minusSignOrButton_makeARefund() {
+        assertEquals(-1_500_000L, Amount().typed("-15.000").cents)
+        assertEquals(-1_500_000L, Amount().flipped().typed("15000").cents)
+        assertEquals(1_500_000L, Amount().typed("-15000").flipped().cents)
+    }
+
+    @Test
+    fun amount_isShownWithThousands_andTheCursorFollows() {
+        fun shown(text: String) = ThousandsTransformation.filter(AnnotatedString(text)).text.text
+        assertEquals(listOf("", "500", "12.500", "1.250.000,5"), listOf("", "500", "12500", "1250000.5").map(::shown))
+        val mapping = ThousandsTransformation.filter(AnnotatedString("12500.5")).offsetMapping
+        (0..7).forEach { assertEquals(it, mapping.transformedToOriginal(mapping.originalToTransformed(it))) }
+        (0..8).forEach { assertTrue(mapping.transformedToOriginal(it) in 0..7) }
+    }
+
+    @Test
+    fun M14_amountAndCategoryAreRequired() {
+        val amount = Amount("100")
+        assertFalse(entry(EntryForm()).canSave)
+        assertFalse(entry(EntryForm(amount = amount)).canSave)
+        assertFalse(entry(EntryForm(category = "Mascotas")).canSave)
+        assertFalse(entry(EntryForm(amount = Amount("0,00"), category = "Mascotas")).canSave)
+        assertTrue(entry(EntryForm(amount = amount, category = "Mascotas")).canSave)
+    }
+
+    @Test
+    fun M6_movementHasWhatTheFormShows() {
+        val form = EntryForm(
+            amount = Amount("25"),
+            detail = " Curso ",
+            merchant = " Escuela ejemplo ",
+            category = "Educación y libros",
+            date = LocalDate.of(2026, 12, 31),
+            currency = Currency.USD,
+        )
+        val now = LocalDateTime.of(2027, 1, 5, 10, 0)
+        val expected = movement("a").copy(
+            date = LocalDate.of(2026, 12, 31),
+            month = YearMonth.of(2026, 12),
+            category = "Educación y libros",
+            detail = "Curso",
+            merchant = "Escuela ejemplo",
+            cents = 2_500,
+            currency = Currency.USD,
+            created = now,
+            modified = now,
+        )
+        assertEquals(expected, entry(form).toMovement("a", now))
+    }
+
+    @Test
+    fun M15_classFollowsTheCategoryUntilChosen() {
+        val fixed = EntryForm(category = "Salud")
+        assertEquals(MovementClass.FIXED, entry(fixed).movementClass)
+        assertEquals(MovementClass.VARIABLE, entry(fixed.withCategory("Mascotas")).movementClass)
+        assertEquals(MovementClass.ONE_OFF, entry(fixed.withClass(MovementClass.ONE_OFF)).movementClass)
+    }
+
+    @Test
+    fun M16_proposesTodayPesosAndTheLastPaymentMethodOfThatType() {
+        val history = listOf(
+            movement("d").copy(paymentMethod = "Visa"),
+            movement("c").copy(paymentMethod = "Mercado Pago", type = MovementType.INCOME),
+            movement("b").copy(paymentMethod = "Débito del banco"),
+            movement("a"),
+        )
+        val catalog = catalog(history = history)
+        assertEquals("Débito del banco", entry(EntryForm(), catalog).paymentMethod)
+        assertEquals("Mercado Pago", entry(EntryForm(type = MovementType.INCOME), catalog).paymentMethod)
+        assertEquals("without any, the first one", "Efectivo", entry(EntryForm(type = MovementType.SAVINGS), catalog).paymentMethod)
+        assertEquals(today to Currency.ARS, entry(EntryForm()).let { it.date to it.form.currency })
+    }
+
+    @Test
+    fun M10_creditCardsAreNotOffered() {
+        assertEquals(
+            listOf("Efectivo", "Mercado Pago", "Transferencia del banco", "Transferencia de Ualá", "Débito del banco"),
+            catalog().paymentMethods,
+        )
+    }
+
+    @Test
+    fun M9_inactiveCategories_areNeitherOfferedNorProposed() {
+        val catalog = Catalog(
+            defaultCategories.map { it.copy(active = it.name != "Mascotas") },
+            defaultPaymentMethods,
+            listOf(pets),
+        )
+        val entry = entry(EntryForm(detail = "Comida mascotas"), catalog)
+        assertNull(entry.category)
+        assertFalse(catalog.categoriesOf(MovementType.EXPENSE).any { it.name == "Mascotas" })
+        assertEquals(emptyList<Suggestion>(), catalog.suggestions(TextField.DETAIL, "com", MovementType.EXPENSE))
+    }
+
+    @Test
+    fun visibleCategories_areTheMostUsedByHandLately() {
+        val history = listOf("Regalos", "Regalos", "Familia").map { movement("a").copy(category = it) } +
+            List(4) { movement("b").copy(category = "Extras", date = today.minusMonths(4)) } +
+            List(4) { movement("c").copy(category = "Salidas", origin = Origin.STATEMENT) }
+        val catalog = catalog(history = history)
+        val expected = listOf("Regalos", "Familia", "Alquiler y servicios", "Telecomunicaciones", "Auto")
+        assertEquals(expected, entry(EntryForm(), catalog).visibleCategories)
+        assertEquals(listOf("Mascotas") + expected, entry(EntryForm(category = "Mascotas"), catalog).visibleCategories)
+    }
+
+    @Test
+    fun M2_changingTheType_leavesTheCategoryBehind() {
+        val form = EntryForm(amount = Amount("5"), detail = "Algo", category = "Mascotas", paymentMethod = "Mercado Pago")
+        val income = form.withType(MovementType.INCOME)
+        assertEquals(EntryForm(MovementType.INCOME, Amount("5"), "Algo"), income)
+        assertNull(entry(EntryForm(MovementType.INCOME, detail = "Comida mascotas")).category)
+    }
+
+    @Test
+    fun R10_ruleProposesCategoryAndClass_withoutChoosingASuggestion() {
+        val atTheMarket = EntryForm(merchant = "Super Centro 387")
+        assertEquals("Supermercado" to MovementClass.FIXED, entry(atTheMarket).let { it.category to it.movementClass })
+        assertEquals("Mascotas", entry(atTheMarket.withDetail("Comida mascotas")).category)
+        val other = entry(atTheMarket.withCategory("Regalos"))
+        assertEquals("the class was for the rule's category", MovementClass.VARIABLE, other.movementClass)
+    }
+
+    @Test
+    fun R11_suggestsRulesInBothFields_andDetailsOnlyInWhatItIs() {
+        val history = listOf(
+            movement("a").copy(detail = "Comida oficina", merchant = "Comedor ejemplo", category = "Comer afuera y delivery"),
+            movement("b").copy(detail = "comida OFICINA", category = "Extras"),
+            movement("c").copy(detail = "Aguinaldo", category = "Sueldo", type = MovementType.INCOME),
+        )
+        val catalog = catalog(history = history)
+        fun texts(field: TextField, typed: String) =
+            catalog.suggestions(field, typed, MovementType.EXPENSE).map { it.text to it.category }
+
+        val rule = "comida mascotas" to "Mascotas"
+        assertEquals(listOf(rule, "Comida oficina" to "Comer afuera y delivery"), texts(TextField.DETAIL, "com"))
+        assertEquals(listOf(rule), texts(TextField.MERCHANT, "com"))
+        assertEquals("from the start of any word", listOf(rule), texts(TextField.DETAIL, "masc"))
+        assertEquals(emptyList<Any>(), texts(TextField.DETAIL, "ida"))
+        assertEquals("already typed", emptyList<Any>(), texts(TextField.DETAIL, "Comida mascotas"))
+        assertEquals("of another type", emptyList<Any>(), texts(TextField.DETAIL, "agui"))
+        assertEquals(emptyList<Any>(), texts(TextField.DETAIL, " "))
+    }
+
+    @Test
+    fun R11_choosingAMerchant_fillsCategoryAndUsualDetail() {
+        val suggestion = catalog().suggestions(TextField.MERCHANT, "sup", MovementType.EXPENSE).single()
+        val chosen = EntryForm(category = "Regalos").choose(TextField.MERCHANT, suggestion)
+        assertEquals("Compra de la semana", chosen.detail)
+        val entry = entry(chosen)
+        assertEquals("Supermercado" to MovementClass.FIXED, entry.category to entry.movementClass)
+        assertNull("nobody typed that detail", entry.offer)
+        assertEquals("súper centro", entry(chosen.withCategory("Regalos")).offer?.rule?.pattern)
+
+        assertEquals("goes away with its merchant", "", chosen.withMerchant("Otro").detail)
+        assertEquals("Yerba", EntryForm(detail = "Yerba").choose(TextField.MERCHANT, suggestion).detail)
+    }
+
+    @Test
+    fun R11_choosingADetailUsedBefore_goesBeforeTheMerchantsRule() {
+        val history = listOf(movement("a").copy(detail = "Regalo", category = "Regalos", movementClass = MovementClass.ONE_OFF))
+        val catalog = catalog(history = history)
+        val suggestion = catalog.suggestions(TextField.DETAIL, "reg", MovementType.EXPENSE).single()
+        val chosen = EntryForm(merchant = "Súper centro").choose(TextField.DETAIL, suggestion)
+        assertEquals("Regalos" to MovementClass.ONE_OFF, entry(chosen, catalog).let { it.category to it.movementClass })
+        assertEquals("until it is edited", "Supermercado", entry(chosen.withDetail("Reg"), catalog).category)
+    }
+
+    @Test
+    fun R7_tickingTheBox_lastsUntilTheChoiceChanges() {
+        val form = EntryForm(merchant = "Súper centro", category = "Regalos")
+        assertFalse(entry(form).remembers)
+        val ticked = form.copy(remember = true)
+        assertTrue(entry(ticked).remembers)
+        assertFalse(entry(ticked.withCategory("Extras")).remembers)
+        assertTrue("new ones come ticked", entry(EntryForm(detail = "Regalo", category = "Regalos")).remembers)
+    }
+
+    @Test
+    fun saveAndAddAnother_keepsTypeAndDate() {
+        val form = EntryForm(MovementType.INCOME, Amount("5", negative = true), "Algo", date = today, currency = Currency.USD)
+        assertEquals(EntryForm(MovementType.INCOME, date = today), form.next())
+        assertTrue(form.next().isBlank)
+    }
+
+    @Test
+    fun withoutCategories_nothingBreaks() {
+        val entry = entry(EntryForm(amount = Amount("5"), detail = "Comida mascotas"), Catalog(rules = listOf(pets)))
+        assertFalse(entry.canSave)
+        assertEquals(emptyList<String>(), entry.visibleCategories)
+        assertEquals(listOf<Category>(), entry.catalog.categoriesOf(CategoryGroup.FIXED.type))
+    }
+
+    private fun catalog(history: List<Movement> = emptyList()) =
+        Catalog(defaultCategories, defaultPaymentMethods, listOf(pets, market), history)
+
+    private fun entry(form: EntryForm, catalog: Catalog = catalog()) = Entry(form, catalog, today)
+}

@@ -126,7 +126,7 @@ Enumerations:
   - If it has a rule and the user chose another category or class: "Cambiar también la regla", unticked.
   - If the rules already give the chosen category and class, or both texts are empty, there is no checkbox.
 - **R8.** Rules live in the Reglas tab. A new spreadsheet has the tab ready (headers, drop-down lists for Categoría and Clase) and no rules. Rules can be added or edited in the tab by hand or in the app; a rule typed by hand with an unknown category or class is shown in More → Rules as needing a fix and is not applied.
-- **R9.** Patterns are unique after normalization (R1): saving a rule whose pattern already exists updates that rule.
+- **R9.** Patterns are unique after normalization (R1): saving a rule whose pattern already exists updates that rule. If two rows typed by hand have the same pattern, the first one counts. A pattern needs at least one word with letters.
 - **R10. What before where.** Rules are looked up first in what it is, and only if none applies, in the merchant. Example: with rules `regalo` → Regalos and `super centro` → Supermercado, a "Regalo" bought at "Super Centro" goes to Regalos. Statement lines only have a merchant.
 - **R11.** While the user types, the form suggests rule patterns in both fields and, in "¿Qué es?", also the details used before. Merchants without a rule are not suggested. Choosing a suggestion fills in the category and class, and the rule's usual detail if "¿Qué es?" is empty. A detail filled in by a rule does not count as typed by the user (R7).
 

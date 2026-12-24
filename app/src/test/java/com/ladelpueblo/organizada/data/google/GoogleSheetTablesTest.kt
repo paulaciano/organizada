@@ -3,6 +3,7 @@ package com.ladelpueblo.organizada.data.google
 import com.ladelpueblo.organizada.data.spreadsheet.MissingPartException
 import com.ladelpueblo.organizada.data.spreadsheet.RowChange
 import com.ladelpueblo.organizada.data.spreadsheet.SheetTab
+import com.ladelpueblo.organizada.data.spreadsheet.TabChanges
 import com.ladelpueblo.organizada.data.spreadsheet.paymentMethodsTab
 import java.net.URLDecoder
 import kotlinx.coroutines.test.runTest
@@ -68,13 +69,12 @@ class GoogleSheetTablesTest {
         tables.write(
             "token",
             "id",
-            tab,
-            listOf(
+            listOf(TabChanges(tab, listOf(
                 RowChange.Delete(2),
                 RowChange.Update(5, mapOf("ID" to "a", "Monto" to 12.5, "Detalle" to "=1+1")),
                 RowChange.Delete(9),
                 RowChange.Append(mapOf("ID" to "b", "Monto" to 1, "Detalle" to null)),
-            ),
+            ))),
         )
         val expected = """{"requests":[
             {"updateCells":{"start":{"sheetId":7,"rowIndex":5,"columnIndex":0},"fields":"userEnteredValue",

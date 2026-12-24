@@ -8,6 +8,7 @@ import androidx.room3.ColumnTypeConverter
 import com.ladelpueblo.organizada.domain.Category
 import com.ladelpueblo.organizada.domain.Movement
 import com.ladelpueblo.organizada.domain.PaymentMethod
+import com.ladelpueblo.organizada.domain.Rule
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.YearMonth
@@ -16,15 +17,23 @@ import java.time.format.DateTimeFormatter
 @Entity(tableName = "movements", primaryKeys = ["id"])
 data class MovementRow(@Embedded val movement: Movement)
 
+/** [key] is the rule's own, stored to find it (R9). */
+@Entity(tableName = "rules")
+data class RuleRow(@Embedded val rule: Rule, @PrimaryKey val key: String = rule.key)
+
+enum class ChangeTarget { MOVEMENT, RULE }
+
 enum class ChangeKind { SAVE, DELETE }
 
 /**
- * A movement whose spreadsheet row is out of date. There is at most one per movement: a newer change replaces the
- * waiting one and gets a new [sequence], so finishing the upload of the old one never discards it.
+ * A movement or rule whose spreadsheet row is out of date. There is at most one for each: a newer change replaces
+ * the waiting one and gets a new [sequence], so finishing the upload of the old one never discards it.
  */
-@Entity(tableName = "pending_changes", indices = [Index("movementId", unique = true)])
+@Entity(tableName = "pending_changes", indices = [Index("target", "key", unique = true)])
 data class PendingChange(
-    val movementId: String,
+    val target: ChangeTarget,
+    /** The movement's ID or the rule's key. */
+    val key: String,
     val kind: ChangeKind,
     @PrimaryKey(autoGenerate = true) val sequence: Long = 0,
 )

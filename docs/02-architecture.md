@@ -68,7 +68,7 @@ It runs when the app opens or comes back to the front, after a change, and with 
 
 1. Checks that the spreadsheet is not in the trash (A9) and reads its tabs. Volume is small (around a hundred movements a month), so a full read is simpler and safer than incremental reads.
 2. Finds the row of each waiting change by ID and sends all of them, plus what hand-made rows lack (Y5), in a single batch: it is applied whole or not at all.
-3. Merges what it read into the local copy in one transaction. Rows changed in the app before or during the sync keep the local version (Y4).
+3. Merges what it read into the local copy in one transaction. Rows changed in the app before or during the sync keep the local version (Y4). Rules are synced the same way, found by their normalized pattern (R9), in the same batch as the movements.
 
 If the answer to step 2 is lost, the next sync finds those rows by ID and updates them instead of adding them again (Y9). Failures of the connection or of Google's servers are retried later; the ones only the user can solve (access lost, spreadsheet missing, a column removed) are shown in the app.
 

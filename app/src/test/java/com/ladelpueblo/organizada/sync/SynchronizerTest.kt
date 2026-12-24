@@ -6,6 +6,7 @@ import com.ladelpueblo.organizada.data.google.ConsentScreen
 import com.ladelpueblo.organizada.data.google.GoogleAccess
 import com.ladelpueblo.organizada.data.google.GoogleApiException
 import com.ladelpueblo.organizada.data.local.MovementRow
+import com.ladelpueblo.organizada.data.local.RuleRow
 import com.ladelpueblo.organizada.data.local.Session
 import com.ladelpueblo.organizada.data.local.SyncProblem
 import com.ladelpueblo.organizada.data.local.SyncStatus
@@ -16,9 +17,11 @@ import com.ladelpueblo.organizada.data.spreadsheet.DataTab
 import com.ladelpueblo.organizada.data.spreadsheet.RowChange
 import com.ladelpueblo.organizada.data.spreadsheet.SheetTab
 import com.ladelpueblo.organizada.data.spreadsheet.SheetTables
+import com.ladelpueblo.organizada.data.spreadsheet.TabChanges
 import com.ladelpueblo.organizada.data.spreadsheet.categoriesTab
 import com.ladelpueblo.organizada.data.spreadsheet.movementsTab
 import com.ladelpueblo.organizada.data.spreadsheet.paymentMethodsTab
+import com.ladelpueblo.organizada.data.spreadsheet.rulesTab
 import com.ladelpueblo.organizada.data.spreadsheet.serialDate
 import com.ladelpueblo.organizada.data.spreadsheet.sheetTab
 import com.ladelpueblo.organizada.data.spreadsheet.toCells
@@ -26,6 +29,7 @@ import com.ladelpueblo.organizada.domain.Currency
 import com.ladelpueblo.organizada.domain.MovementClass
 import com.ladelpueblo.organizada.domain.MovementStatus
 import com.ladelpueblo.organizada.domain.MovementType
+import com.ladelpueblo.organizada.domain.Rule
 import com.ladelpueblo.organizada.domain.defaultCategories
 import com.ladelpueblo.organizada.domain.defaultPaymentMethods
 import com.ladelpueblo.organizada.movement
@@ -334,6 +338,67 @@ class SynchronizerTest {
         assertTrue(database.sync().categories().first().isEmpty())
     }
 
+    @Test
+    fun R8_rulesTypedByHand_areRead() = test {
+        sheets.rules += mutableMapOf("Patrón" to "Súper del barrio", "Categoría" to "Supermercado", "Clase" to "Variable")
+        sheets.rules += mutableMapOf("Patrón" to "transferencia", "Qué suele ser" to "Preguntar")
+        sync()
+        val expected = setOf(
+            Rule("Súper del barrio", "Supermercado", MovementClass.VARIABLE),
+            Rule("transferencia", null, null, "Preguntar"),
+        )
+        assertEquals(expected, rules())
+        assertEquals("nothing to complete", 0, sheets.writes)
+
+        sheets.rules.removeAt(0)
+        sync()
+        assertEquals(setOf("transferencia"), rules().map { it.pattern }.toSet())
+    }
+
+    @Test
+    fun R8_rulesWithUnknownValues_areReportedAndNotApplied() = test {
+        sheets.rules += mutableMapOf("Patrón" to "uno", "Categoría" to "No existe")
+        sheets.rules += mutableMapOf("Patrón" to "dos", "Clase" to "Raro")
+        sheets.rules += mutableMapOf("Patrón" to "1810", "Categoría" to "Salidas")
+        sync()
+        assertEquals(emptySet<Rule>(), rules())
+        assertEquals(SyncStatus(invalidRows = 3, detail = "Reglas, fila 2, Categoría"), status())
+    }
+
+    @Test
+    fun R9_savedRule_updatesTheRowWithTheSamePattern() = test {
+        sheets.rules += mutableMapOf("Patrón" to "SÚPER  del barrio", "Categoría" to "Extras")
+        sheets.rules += mutableMapOf("Patrón" to "super del barrio", "Categoría" to "Regalos")
+        sync()
+        assertEquals("the first row counts", listOf("Extras"), rules().map { it.category })
+
+        val day = LocalDate.of(2027, 1, 5)
+        val changed = Rule("súper del barrio", "Supermercado", MovementClass.VARIABLE).usedOn(day)
+        val created = Rule("Comida mascotas", "Mascotas", MovementClass.VARIABLE)
+        database.movements().save(MovementRow(movement("a")), RuleRow(changed))
+        database.movements().save(MovementRow(movement("b")), RuleRow(created))
+        assertEquals("only movements are counted", 2, database.movements().pendingCount().first())
+        sync()
+        assertEquals(listOf("Supermercado", "Regalos", "Mascotas"), sheets.rules.map { it["Categoría"] })
+        assertEquals(1, sheets.rules[0]["Veces usada"])
+        assertEquals(serialDate(day), sheets.rules[0]["Última vez"])
+        assertEquals("in the same batch as the movements", 1, sheets.writes)
+        assertEquals(setOf(changed, created), rules())
+        assertTrue(database.movements().pendingChanges().isEmpty())
+    }
+
+    @Test
+    fun Y4_ruleSavedDuringTheSync_isKept() = test {
+        sheets.rules += mutableMapOf("Patrón" to "mate", "Categoría" to "Extras")
+        save(movement("a"))
+        val changed = Rule("mate", "Regalos", MovementClass.VARIABLE)
+        sheets.afterWrite = { database.movements().save(MovementRow(movement("b")), RuleRow(changed)) }
+        sync()
+        assertEquals(setOf(changed), rules())
+    }
+
+    private suspend fun rules() = database.movements().rules().first().map { it.rule }.toSet()
+
     private fun test(block: suspend kotlinx.coroutines.CoroutineScope.() -> Unit) = runTest {
         database.session().save(SESSION)
         block()
@@ -365,8 +430,10 @@ private class FakeAccess : GoogleAccess {
 private class FakeSheets : SheetTables {
     val header: MutableList<String> = movementsTab.columns.map { it.name }.toMutableList()
     val movements = mutableListOf<MutableMap<String, Any?>>()
+    val rules = mutableListOf<MutableMap<String, Any?>>()
     var exists = true
     var acceptedToken: String? = null
+    private val ruleHeader = rulesTab.columns.map { it.name }
     var writes = 0
     var afterWrite: suspend () -> Unit = {}
 
@@ -385,23 +452,28 @@ private class FakeSheets : SheetTables {
         return tabs.mapIndexed { index, tab ->
             when (tab.name) {
                 "Movimientos" -> sheetTab(tab, index, values)
+                "Reglas" -> sheetTab(tab, index, listOf(ruleHeader) + rules.map { row -> ruleHeader.map(row::get) })
                 "Categorías" -> sheetTab(tab, index, initialValues(categoriesTab(defaultCategories)))
                 else -> sheetTab(tab, index, initialValues(paymentMethodsTab(defaultPaymentMethods)))
             }
         }
     }
 
-    override suspend fun write(token: String, spreadsheetId: String, tab: SheetTab, changes: List<RowChange>) {
+    override suspend fun write(token: String, spreadsheetId: String, changes: List<TabChanges>) {
         writes++
-        val rows: List<MutableMap<String, Any?>> = movements.toList()
+        changes.forEach { apply(if (it.tab.name == "Reglas") rules else movements, it.rows) }
+        afterWrite()
+    }
+
+    private fun apply(target: MutableList<MutableMap<String, Any?>>, changes: List<RowChange>) {
+        val rows = target.toList()
         changes.forEach { change ->
             when (change) {
                 is RowChange.Update -> rows[change.index - 1].putAll(change.cells)
-                is RowChange.Append -> movements += change.cells.toMutableMap()
-                is RowChange.Delete -> movements.removeIf { it === rows[change.index - 1] }
+                is RowChange.Append -> target += change.cells.toMutableMap()
+                is RowChange.Delete -> target.removeIf { it === rows[change.index - 1] }
             }
         }
-        afterWrite()
     }
 
     private fun initialValues(tab: DataTab): List<List<Any?>> = listOf(tab.columns.map { it.name }) + tab.rows.map { row ->

@@ -84,7 +84,7 @@ val movementsTab = DataTab(
 val rulesTab = DataTab(
     name = "Reglas",
     columns = listOf(
-        Column("Patrón", note = "El comercio o la persona, como aparece en el resumen o como lo escribís. Por ejemplo: libreria."),
+        Column("Patrón", note = "Lo que compraste, o el comercio o la persona. Por ejemplo: comida mascotas."),
         Column(
             "Categoría",
             options = Options.NamesFrom(CATEGORIES),

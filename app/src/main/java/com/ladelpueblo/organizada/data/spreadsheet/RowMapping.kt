@@ -11,6 +11,7 @@ import com.ladelpueblo.organizada.domain.MovementType
 import com.ladelpueblo.organizada.domain.Origin
 import com.ladelpueblo.organizada.domain.PaymentKind
 import com.ladelpueblo.organizada.domain.PaymentMethod
+import com.ladelpueblo.organizada.domain.Rule
 import com.ladelpueblo.organizada.domain.StatementFormat
 import com.ladelpueblo.organizada.domain.defaultClass
 import java.math.BigDecimal
@@ -85,6 +86,29 @@ fun SheetRow.missingCells(movement: Movement): Cells = movement.toCells().filter
         "Mes" -> (current as? Number)?.toDouble() != (value as Long).toDouble()
         else -> current == null && value != null
     }
+}
+
+fun Rule.toCells(): Cells = mapOf(
+    "Patrón" to pattern,
+    "Categoría" to category,
+    "Clase" to movementClass?.label,
+    "Qué suele ser" to usualDetail.ifEmpty { null },
+    "Veces usada" to timesUsed,
+    "Última vez" to lastUsed?.let(::serialDate),
+)
+
+/** A rule that cannot be understood is not applied (R8). */
+fun SheetRow.toRule(categories: Map<String, Category>): Rule {
+    val rule = Rule(
+        pattern = text("Patrón").orEmpty(),
+        category = text("Categoría")?.also { if (it !in categories) throw InvalidCellException("Categoría") },
+        movementClass = option("Clase", MovementClass.entries),
+        usualDetail = text("Qué suele ser").orEmpty(),
+        timesUsed = (cells["Veces usada"] as? Number)?.toInt() ?: 0,
+        lastUsed = dateTime("Última vez")?.toLocalDate(),
+    )
+    if (rule.key.isEmpty()) throw InvalidCellException("Patrón")
+    return rule
 }
 
 fun SheetRow.toCategory(): Category? {

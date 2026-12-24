@@ -26,7 +26,7 @@ One person per spreadsheet. Each user signs in with their own Google account, an
 The user signs in with Google. The first time, the app creates a `Organizada` folder with a `Organizada - Finanzas` spreadsheet inside, with all its tabs, the default categories and payment methods. Reinstalling the app or using it on another phone finds the same spreadsheet, even if it was renamed or moved. See [04-spreadsheet.md](04-spreadsheet.md).
 
 ### Quick entry ("Cargar")
-A form optimized for speed to register expenses, income and savings paid without a credit card (cash, transfer, QR, debit, wallets). The amount field opens with the numeric keyboard; a refund is typed with a minus sign.
+A form optimized for speed to register expenses, income and savings paid without a credit card (cash, transfer, QR, debit, wallets). The amount field opens with the numeric keyboard; a refund is typed with a minus sign, or marked with the **+/−** button next to the amount. The categories used most lately are one tap away, and "Guardar y otro" leaves the form ready for the next movement.
 
 Two optional fields describe the movement: **"¿Qué es?"** (what was bought) and **"¿Dónde o a quién?"** (the merchant or person). What was bought is often what matters: pet food goes to Mascotas wherever it is bought. The app suggests texts it already knows while the user types, and fills category, class and detail from the matching Rule. A checkbox in the same form decides whether to remember the choice for next time.
 

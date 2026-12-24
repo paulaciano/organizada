@@ -1,0 +1,133 @@
+package com.ladelpueblo.organizada.ui.entry
+
+import com.ladelpueblo.organizada.data.local.CategoryRow
+import com.ladelpueblo.organizada.data.local.PaymentMethodRow
+import com.ladelpueblo.organizada.data.local.Session
+import com.ladelpueblo.organizada.data.local.SheetContent
+import com.ladelpueblo.organizada.data.local.openLocalDatabase
+import com.ladelpueblo.organizada.domain.MovementClass
+import com.ladelpueblo.organizada.domain.Rule
+import com.ladelpueblo.organizada.domain.defaultCategories
+import com.ladelpueblo.organizada.domain.defaultPaymentMethods
+import java.time.LocalDate
+import java.time.LocalDateTime
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.delay
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+class EntryViewModelTest {
+    private val database = openLocalDatabase(RuntimeEnvironment.getApplication())
+    private val now = LocalDateTime.of(2027, 1, 5, 10, 0)
+    private val market = Rule("super centro", "Supermercado", MovementClass.VARIABLE, timesUsed = 3)
+    private var syncs = 0
+
+    @Before
+    fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+        database.close()
+    }
+
+    @Test
+    fun Y1_saving_leavesTheMovementWaitingAndAsksForASync() = test { viewModel ->
+        viewModel.fill(EntryForm(amount = Amount("5200"), category = "Mascotas"), addAnother = false)
+        assertEquals(SaveResult.SAVED_AND_CLOSE, viewModel.result)
+        assertEquals(EntryForm(), viewModel.form)
+        assertEquals(listOf(520_000L), movements().map { it.cents })
+        assertEquals(1, database.movements().pendingCount().first())
+        assertEquals(1, syncs)
+    }
+
+    @Test
+    fun tappingTwice_savesOnce() = test { viewModel ->
+        val catalog = viewModel.catalog.filterNotNull().first()
+        viewModel.change(EntryForm(amount = Amount("5200"), category = "Mascotas"))
+        val shown = viewModel.entry(catalog)
+        viewModel.save(shown, addAnother = true)
+        viewModel.save(shown, addAnother = true)
+        viewModel.awaitResult()
+        assertEquals(1, movements().size)
+    }
+
+    @Test
+    fun R6_usingARule_countsIt() = test { viewModel ->
+        viewModel.fill(EntryForm(amount = Amount("1"), merchant = "Super Centro"))
+        assertEquals(listOf(market.copy(timesUsed = 4, lastUsed = LocalDate.of(2027, 1, 5))), rules())
+    }
+
+    @Test
+    fun R7_rememberingWhatItIs_createsItsRule() = test { viewModel ->
+        viewModel.fill(EntryForm(amount = Amount("1"), detail = "Regalo", merchant = "Super Centro", category = "Regalos"))
+        assertEquals(setOf(market, Rule("Regalo", "Regalos", MovementClass.VARIABLE)), rules().toSet())
+    }
+
+    @Test
+    fun M12_choosingAnotherCategory_changesTheRuleOnlyIfTicked() = test { viewModel ->
+        val form = EntryForm(amount = Amount("1"), merchant = "Super Centro", category = "Regalos")
+        viewModel.fill(form)
+        assertEquals(listOf(market), rules())
+        viewModel.fill(form.copy(remember = true))
+        assertEquals(listOf(market.copy(category = "Regalos")), rules())
+    }
+
+    @Test
+    fun R7_anotherClass_countsTheRuleAndRemembersTheDetail() = test { viewModel ->
+        val form = EntryForm(
+            amount = Amount("1"),
+            detail = "Yerba",
+            merchant = "Super Centro",
+            movementClass = MovementClass.FIXED,
+        )
+        viewModel.fill(form)
+        assertEquals(
+            setOf("super centro" to 4, "Yerba" to 0),
+            rules().map { it.pattern to it.timesUsed }.toSet(),
+        )
+    }
+
+    private suspend fun EntryViewModel.fill(form: EntryForm, addAnother: Boolean = true) {
+        val catalog = catalog.filterNotNull().first()
+        change(form)
+        resultHandled()
+        save(entry(catalog), addAnother)
+        awaitResult()
+    }
+
+    private suspend fun EntryViewModel.awaitResult() = withTimeout(5_000) { while (result == null) delay(5) }
+
+    private suspend fun movements() = database.movements().recent(10).first().map { it.movement }
+
+    private suspend fun rules() = database.movements().rules().first().map { it.rule }
+
+    private fun test(block: suspend (EntryViewModel) -> Unit) = runBlocking {
+        database.session().save(Session("persona@example.com", "planilla"))
+        val content = SheetContent(
+            emptyList(),
+            listOf(market),
+            defaultCategories.mapIndexed { index, it -> CategoryRow(it, index) },
+            defaultPaymentMethods.mapIndexed { index, it -> PaymentMethodRow(it, index) },
+        )
+        database.sync().merge("planilla", emptyList(), content)
+        val viewModel = EntryViewModel(database, { syncs++ }, { now }, { throw AssertionError(it) })
+        viewModel.open()
+        block(viewModel)
+    }
+}

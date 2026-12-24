@@ -99,7 +99,7 @@ Enumerations:
 - **M1.** Every movement has an ID that is unique and never changes (a random UUID).
 - **M2.** The type comes from the category's group: Ingresos → Ingreso, Ahorro → Ahorro, Fijos and Variables → Gasto.
 - **M3.** The class is independent of the group: an expense in a "Fijos" category can be Puntual, and the other way round.
-- **M4.** Amounts are positive in their natural direction (an expense goes out, income comes in, savings are set aside). A negative amount is a refund or reversal of that type: in the entry form it is typed with a minus sign. Example: −15.000 in "Indumentaria y cuidado personal" lowers the Real of that category.
+- **M4.** Amounts are positive in their natural direction (an expense goes out, income comes in, savings are set aside). A negative amount is a refund or reversal of that type: in the entry form it is typed with a minus sign or marked with the +/− button. Example: −15.000 in "Indumentaria y cuidado personal" lowers the Real of that category.
 - **M5.** A movement keeps the currency it was entered in. USD amounts are never converted and never added to ARS totals.
 - **M6.** A manual movement is imputed to the month of its date.
 - **M7.** A movement from a card statement is imputed to the month of the statement's **due date** (when it is paid), whatever its purchase date. Example: a statement that closes on 23 December and is due on 4 January goes to January, including the installment of a September purchase it contains. The movement keeps its real purchase date.
@@ -111,7 +111,7 @@ Enumerations:
 - **M13.** A movement can be split into several (same date, merchant, payment method, origin and statement; the parts must add up to the original amount).
 - **M14.** Entering a movement by hand requires an amount other than zero and a category. "¿Qué es?" (saved in Detalle) and "¿Dónde o a quién?" (saved in Comercio o destinatario) are both optional.
 - **M15.** Without a rule, the form proposes class Fijo for categories of the group Fijos and Variable for the rest.
-- **M16.** The form proposes today's date, ARS, and the payment method last used for that type of movement.
+- **M16.** The form proposes today's date, ARS, and the payment method last used for that type of movement. In sight are the five categories used most in the movements entered by hand in the last three months, plus the one chosen; the rest are under "Ver todas". "Guardar y otro" keeps the type and the date.
 
 ## R — Rules
 
@@ -128,7 +128,7 @@ Enumerations:
 - **R8.** Rules live in the Reglas tab. A new spreadsheet has the tab ready (headers, drop-down lists for Categoría and Clase) and no rules. Rules can be added or edited in the tab by hand or in the app; a rule typed by hand with an unknown category or class is shown in More → Rules as needing a fix and is not applied.
 - **R9.** Patterns are unique after normalization (R1): saving a rule whose pattern already exists updates that rule. If two rows typed by hand have the same pattern, the first one counts. A pattern needs at least one word with letters.
 - **R10. What before where.** Rules are looked up first in what it is, and only if none applies, in the merchant. Example: with rules `regalo` → Regalos and `super centro` → Supermercado, a "Regalo" bought at "Super Centro" goes to Regalos. Statement lines only have a merchant.
-- **R11.** While the user types, the form suggests rule patterns in both fields and, in "¿Qué es?", also the details used before. Merchants without a rule are not suggested. Choosing a suggestion fills in the category and class, and the rule's usual detail if "¿Qué es?" is empty. A detail filled in by a rule does not count as typed by the user (R7).
+- **R11.** While the user types, the form suggests rule patterns in both fields and, in "¿Qué es?", also the details used before. Merchants without a rule are not suggested. Choosing a suggestion fills in the category and class, and the rule's usual detail if "¿Qué es?" is empty. A detail used before that has no rule fills in the category and class it had the last time. A rule that applies to what was typed proposes its category and class even if no suggestion is chosen. A detail filled in by a rule does not count as typed by the user (R7).
 
 ## S — Statements
 

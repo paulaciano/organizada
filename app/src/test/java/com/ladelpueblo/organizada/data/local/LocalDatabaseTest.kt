@@ -76,7 +76,7 @@ class LocalDatabaseTest {
     @Test
     fun Y8_signingOut_leavesNothing() = runTest {
         database.session().save(Session("persona@example.com", "planilla"))
-        movements.save(MovementRow(movement("a")), RuleRow(Rule("comida mascotas", "Mascotas", null)))
+        movements.save(MovementRow(movement("a")), listOf(RuleRow(Rule("comida mascotas", "Mascotas", null))))
         database.session().deleteEverything()
         assertNull(database.session().current())
         assertEquals(emptyList<Any>(), recent())

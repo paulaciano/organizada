@@ -1,0 +1,224 @@
+package com.ladelpueblo.organizada.ui.entry
+
+import com.ladelpueblo.organizada.domain.Category
+import com.ladelpueblo.organizada.domain.Currency
+import com.ladelpueblo.organizada.domain.Movement
+import com.ladelpueblo.organizada.domain.MovementClass
+import com.ladelpueblo.organizada.domain.MovementStatus
+import com.ladelpueblo.organizada.domain.MovementType
+import com.ladelpueblo.organizada.domain.Origin
+import com.ladelpueblo.organizada.domain.PaymentKind
+import com.ladelpueblo.organizada.domain.PaymentMethod
+import com.ladelpueblo.organizada.domain.RememberOffer
+import com.ladelpueblo.organizada.domain.Rule
+import com.ladelpueblo.organizada.domain.RuleBook
+import com.ladelpueblo.organizada.domain.defaultClass
+import com.ladelpueblo.organizada.domain.normalize
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.YearMonth
+
+private const val VISIBLE_CATEGORIES = 5
+private const val VISIBLE_SUGGESTIONS = 3
+private const val CATEGORY_USE_MONTHS = 3L
+private const val MAX_TEXT = 200
+
+enum class TextField { DETAIL, MERCHANT }
+
+/** A text already known. [category] and [movementClass] are what choosing it fills in (R11). */
+data class Suggestion(
+    val text: String,
+    val category: String?,
+    val movementClass: MovementClass?,
+    val usualDetail: String = "",
+)
+
+/** What the user did. A null choice means that what the app proposes stands. */
+data class EntryForm(
+    val type: MovementType = MovementType.EXPENSE,
+    val amount: Amount = Amount(),
+    val detail: String = "",
+    /** The detail came with a merchant's rule, nobody typed it (R11). */
+    val detailFromRule: Boolean = false,
+    val merchant: String = "",
+    /** The detail used before that was chosen, until it is edited. */
+    val chosenDetail: Suggestion? = null,
+    val category: String? = null,
+    val movementClass: MovementClass? = null,
+    val paymentMethod: String? = null,
+    val date: LocalDate? = null,
+    val currency: Currency = Currency.ARS,
+    val remember: Boolean? = null,
+) {
+    val typedDetail get() = if (detailFromRule) "" else detail
+
+    val isBlank get() = amount.digits.isEmpty() && typedDetail.isBlank() && merchant.isBlank() && category == null
+
+    fun withType(type: MovementType) = if (type == this.type) this else copy(
+        type = type,
+        chosenDetail = null,
+        category = null,
+        movementClass = null,
+        paymentMethod = null,
+        remember = null,
+    )
+
+    fun withDetail(text: String) =
+        copy(detail = clean(text), detailFromRule = false, chosenDetail = null, remember = null)
+
+    fun withMerchant(text: String) = copy(
+        merchant = clean(text),
+        detail = typedDetail,
+        detailFromRule = false,
+        remember = null,
+    )
+
+    // Ticking the box was about what the form said then, not about the new choice.
+    fun withCategory(name: String) = copy(category = name, remember = null)
+
+    fun withClass(movementClass: MovementClass) = copy(movementClass = movementClass, remember = null)
+
+    fun choose(field: TextField, suggestion: Suggestion): EntryForm {
+        val filled = when (field) {
+            TextField.DETAIL -> withDetail(suggestion.text).copy(chosenDetail = suggestion)
+            TextField.MERCHANT -> withMerchant(suggestion.text).let {
+                if (it.detail.isBlank() && suggestion.usualDetail.isNotEmpty()) {
+                    it.copy(detail = suggestion.usualDetail, detailFromRule = true)
+                } else {
+                    it
+                }
+            }
+        }
+        return if (suggestion.category == null) filled else filled.copy(category = null, movementClass = null)
+    }
+
+    /** For "Guardar y otro": usually several of the same day. */
+    fun next() = EntryForm(type = type, date = date)
+
+    private fun clean(text: String) = text.replace('\n', ' ').take(MAX_TEXT)
+}
+
+/** What the form can offer. [history] goes from the newest to the oldest. */
+class Catalog(
+    categories: List<Category> = emptyList(),
+    paymentMethods: List<PaymentMethod> = emptyList(),
+    rules: List<Rule> = emptyList(),
+    private val history: List<Movement> = emptyList(),
+) {
+    /** M9 */
+    val categories = categories.filter { it.active }
+
+    /** M10 */
+    val paymentMethods = paymentMethods.filter { it.active && it.kind != PaymentKind.CREDIT }.map { it.name }
+
+    val rules = RuleBook(rules)
+
+    private val ruleSuggestions = rules.sortedByDescending { it.timesUsed }
+        .map { it.key to Suggestion(it.pattern, it.category, it.movementClass, it.usualDetail) }
+        .filter { (key, _) -> key.isNotEmpty() }
+
+    private val detailSuggestions = history.map { normalize(it.detail) to it }
+        .filter { (key, _) -> key.isNotEmpty() }
+        .distinctBy { (key, movement) -> key to movement.type }
+        .map { (key, movement) ->
+            val rule = this.rules.find(movement.detail, "")
+            key to Suggestion(
+                text = movement.detail,
+                category = if (rule == null) movement.category else rule.category,
+                movementClass = if (rule == null) movement.movementClass else rule.movementClass,
+            )
+        }
+
+    fun categoriesOf(type: MovementType) = categories.filter { it.group.type == type }
+
+    /** The most used by hand lately, completed in the order of the spreadsheet. */
+    fun frequentCategories(type: MovementType, today: LocalDate): List<String> {
+        val uses = history.filter { it.origin == Origin.MANUAL && it.date > today.minusMonths(CATEGORY_USE_MONTHS) }
+            .groupingBy { it.category }.eachCount()
+        return categoriesOf(type).map { it.name }.sortedByDescending { uses[it] ?: 0 }.take(VISIBLE_CATEGORIES)
+    }
+
+    /** M16 */
+    fun usualPaymentMethod(type: MovementType): String? =
+        history.firstOrNull { it.origin == Origin.MANUAL && it.type == type && it.paymentMethod in paymentMethods }
+            ?.paymentMethod ?: paymentMethods.firstOrNull()
+
+    /** R11 */
+    fun suggestions(field: TextField, typed: String, type: MovementType): List<Suggestion> {
+        val key = normalize(typed)
+        if (key.isEmpty()) return emptyList()
+        val offered = categoriesOf(type).map { it.name }.toSet()
+        val known = if (field == TextField.DETAIL) ruleSuggestions + detailSuggestions else ruleSuggestions
+        return known.asSequence()
+            .filter { (known, suggestion) ->
+                " $known".contains(" $key") && known != key && suggestion.category.let { it == null || it in offered }
+            }
+            .distinctBy { (known, _) -> known }
+            .map { (_, suggestion) -> suggestion }
+            .take(VISIBLE_SUGGESTIONS)
+            .toList()
+    }
+}
+
+/** The form completed with what the app proposes: what the screen shows is exactly what is saved. */
+class Entry(val form: EntryForm, val catalog: Catalog, val today: LocalDate) {
+    private val categories = catalog.categoriesOf(form.type).associateBy { it.name }
+    private val rule = catalog.rules.find(form.typedDetail, form.merchant)
+
+    // What it is goes before the merchant (R10), also when it is only a detail used before.
+    private val chosenDetail = form.chosenDetail?.takeIf { catalog.rules.find(form.typedDetail, "") == null }
+    private val proposedCategory = if (chosenDetail?.category != null) chosenDetail.category else rule?.category
+    private val proposedClass = if (chosenDetail?.category != null) chosenDetail.movementClass else rule?.movementClass
+
+    val category: String? = (form.category ?: proposedCategory)?.takeIf { it in categories }
+
+    val movementClass: MovementClass = form.movementClass
+        ?: proposedClass?.takeIf { category != null && category == proposedCategory }
+        ?: defaultClass(categories[category]?.group)
+
+    val paymentMethod: String? = form.paymentMethod?.takeIf { it in catalog.paymentMethods }
+        ?: catalog.usualPaymentMethod(form.type)
+
+    val date: LocalDate = form.date ?: today
+
+    /** The chosen one is always in sight. */
+    val visibleCategories: List<String> = catalog.frequentCategories(form.type, today).let {
+        if (category == null || category in it) it else listOf(category) + it
+    }
+
+    /** The rule that gave the category, to count its use (R6). */
+    val usedRule: Rule? = rule?.takeIf { category != null && it.category == category }
+
+    val offer: RememberOffer? = category?.let {
+        catalog.rules.offerToRemember(form.typedDetail, form.merchant, it, movementClass, isNew = true)
+    }
+
+    val remembers: Boolean = offer != null && (form.remember ?: offer.checked)
+
+    /** M14 */
+    val canSave: Boolean = form.amount.cents != 0L && category != null && paymentMethod != null
+
+    fun suggestions(field: TextField): List<Suggestion> = when (field) {
+        TextField.DETAIL -> catalog.suggestions(field, form.typedDetail, form.type)
+        TextField.MERCHANT -> catalog.suggestions(field, form.merchant, form.type)
+    }
+
+    /** Only when [canSave]. */
+    fun toMovement(id: String, now: LocalDateTime) = Movement(
+        id = id,
+        date = date,
+        month = YearMonth.from(date),
+        type = form.type,
+        category = checkNotNull(category),
+        movementClass = movementClass,
+        detail = form.detail.trim(),
+        merchant = form.merchant.trim(),
+        cents = form.amount.cents,
+        currency = form.currency,
+        paymentMethod = checkNotNull(paymentMethod),
+        origin = Origin.MANUAL,
+        status = MovementStatus.OK,
+        created = now,
+        modified = now,
+    )
+}

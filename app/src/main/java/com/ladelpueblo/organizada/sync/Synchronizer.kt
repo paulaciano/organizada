@@ -24,6 +24,7 @@ import com.ladelpueblo.organizada.data.spreadsheet.categoriesTab
 import com.ladelpueblo.organizada.data.spreadsheet.missingCells
 import com.ladelpueblo.organizada.data.spreadsheet.movementsTab
 import com.ladelpueblo.organizada.data.spreadsheet.paymentMethodsTab
+import com.ladelpueblo.organizada.data.spreadsheet.planBudget
 import com.ladelpueblo.organizada.data.spreadsheet.rulesTab
 import com.ladelpueblo.organizada.data.spreadsheet.text
 import com.ladelpueblo.organizada.data.spreadsheet.toCategory
@@ -33,9 +34,11 @@ import com.ladelpueblo.organizada.data.spreadsheet.toPaymentMethod
 import com.ladelpueblo.organizada.data.spreadsheet.toRule
 import com.ladelpueblo.organizada.domain.Movement
 import com.ladelpueblo.organizada.domain.Rule
+import com.ladelpueblo.organizada.domain.monthOf
 import com.ladelpueblo.organizada.domain.normalize
 import java.io.IOException
 import java.time.LocalDateTime
+import java.time.YearMonth
 import java.time.temporal.ChronoUnit
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
@@ -45,6 +48,7 @@ import kotlinx.coroutines.sync.withLock
 enum class SyncResult { DONE, TRY_LATER }
 
 private const val ATTEMPTS = 3
+private const val MONTHS_AWAY = 12L
 
 private val syncedTabs = listOf(movementsTab, rulesTab, categoriesTab(emptyList()), paymentMethodsTab(emptyList()))
 
@@ -98,11 +102,23 @@ class Synchronizer(
         val rules = planRules(ruleRows, pending.filter { it.target == ChangeTarget.RULE }) { it.toRule(categories) }
         val changes = listOf(TabChanges(movementRows, movements.changes), TabChanges(ruleRows, rules.changes))
             .filter { it.rows.isNotEmpty() }
-        if (changes.isNotEmpty()) {
+        val budgetSheet = sheets.readBudget(token, session.spreadsheetId)
+        val waitingBudgets = pending.filter { it.target == ChangeTarget.BUDGET }.associate { change ->
+            change.key to database.budgets().byKey(change.key)?.budget?.cents
+        }
+        val budget = planBudget(
+            budgetSheet,
+            movementRows.columns,
+            categories.keys,
+            waitingBudgets,
+            needed = monthsInUse(movements.records, pending) + waitingBudgets.keys.map(::monthOf),
+        )
+        if (changes.isNotEmpty() || !budget.changes.isEmpty) {
             // Changes go by row number: if someone just sorted the rows, they would land on another movement (Y3).
             val latest = sheets.read(token, session.spreadsheetId, listOf(movementsTab, rulesTab))
             if (latest != listOf(movementRows, ruleRows)) return null
-            sheets.write(token, session.spreadsheetId, changes)
+            if (!budget.changes.isEmpty && sheets.readBudget(token, session.spreadsheetId) != budgetSheet) return null
+            sheets.write(token, session.spreadsheetId, changes, budget.changes)
         }
         database.sync().merge(
             session.spreadsheetId,
@@ -111,12 +127,22 @@ class Synchronizer(
                 movements.records,
                 movements.invalidIds,
                 rules.records,
+                budget.typed,
+                budget.invalid.keys,
                 categories.values.mapIndexed { position, category -> CategoryRow(category, position) },
                 methods.mapIndexed { position, method -> PaymentMethodRow(method, position) },
             ),
         )
-        invalid += movements.invalid + rules.invalid
+        invalid += movements.invalid + rules.invalid + budget.invalid.values
         return SyncStatus(invalidRows = invalid.size, detail = invalid.firstOrNull())
+    }
+
+    /** Without the ones far away, which are usually a mistyped date (B1). */
+    private suspend fun monthsInUse(read: List<Movement>, pending: List<PendingChange>): List<YearMonth> {
+        val waiting = pending.filter { it.target == ChangeTarget.MOVEMENT && it.kind == ChangeKind.SAVE }.mapNotNull { local(it.key) }
+        val current = YearMonth.from(now())
+        return (read + waiting).map { it.month }.distinct()
+            .filter { it in current.minusMonths(MONTHS_AWAY)..current.plusMonths(MONTHS_AWAY) }
     }
 
     private class Plan<T>(

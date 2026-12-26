@@ -1,11 +1,16 @@
 package com.ladelpueblo.organizada.data.google
 
+import com.ladelpueblo.organizada.asRead
+import com.ladelpueblo.organizada.data.spreadsheet.BudgetCell
+import com.ladelpueblo.organizada.data.spreadsheet.BudgetChanges
 import com.ladelpueblo.organizada.data.spreadsheet.MissingPartException
 import com.ladelpueblo.organizada.data.spreadsheet.RowChange
 import com.ladelpueblo.organizada.data.spreadsheet.SheetTab
 import com.ladelpueblo.organizada.data.spreadsheet.TabChanges
+import com.ladelpueblo.organizada.data.spreadsheet.budgetTab
 import com.ladelpueblo.organizada.data.spreadsheet.paymentMethodsTab
 import java.net.URLDecoder
+import java.time.YearMonth
 import kotlinx.coroutines.test.runTest
 import org.json.JSONArray
 import org.json.JSONObject
@@ -30,6 +35,9 @@ class GoogleSheetTablesTest {
 
         override suspend fun patch(token: String, url: String, body: Map<String, Any>) = error("Not used")
     })
+    private val noBudgetChanges = budgetTab(emptyList(), YearMonth.of(2027, 1)).asRead().let { sheet ->
+        BudgetChanges(sheet, emptyList(), emptyList(), emptyMap(), emptyList())
+    }
     private val methods = paymentMethodsTab(emptyList())
 
     @Test
@@ -56,6 +64,33 @@ class GoogleSheetTablesTest {
     }
 
     @Test
+    fun readsTheBudget_withValuesAndFormulas() = runTest {
+        answers["ranges='Presupuesto'"] = {
+            """{"sheets":[{"properties":{"sheetId":6},
+              "protectedRanges":[{"protectedRangeId":1,"range":{"sheetId":6,"startRowIndex":3}},{"protectedRangeId":2,"range":{"sheetId":6}}],
+              "data":[{"rowData":[
+                {"values":[{},{"userEnteredValue":{"numberValue":46388},"effectiveValue":{"numberValue":46388}}]},
+                {"values":[{"userEnteredValue":{"stringValue":"Auto"},"effectiveValue":{"stringValue":"Auto"}},
+                  {"userEnteredValue":{"formulaValue":"=1/0"},"effectiveValue":{"errorValue":{"type":"DIVIDE_BY_ZERO"}}},
+                  {"effectiveValue":{"numberValue":3}}]},
+                {}]}]}]}"""
+        }
+        val budget = tables.readBudget("token", "id")
+        assertEquals(6 to 2, budget.sheetId to budget.protectionId)
+        assertEquals(mapOf(YearMonth.of(2027, 1) to 1), budget.months)
+        val row = checkNotNull(budget.rowOf("Auto"))
+        assertEquals(BudgetCell(null, "=1/0"), budget.cell(row, 1))
+        assertEquals("written by another cell", BudgetCell(3, null), budget.cell(row, 2))
+    }
+
+    @Test
+    fun missingBudgetTab_isNamed() {
+        answers["ranges='Presupuesto'"] = { throw GoogleApiException(400) }
+        val missing = assertThrows(MissingPartException::class.java) { runTest { tables.readBudget("token", "id") } }
+        assertEquals("Presupuesto", missing.part)
+    }
+
+    @Test
     fun missingTab_isNamed() {
         answers["fields=sheets"] = { """{"sheets":[]}""" }
         val missing = assertThrows(MissingPartException::class.java) {
@@ -77,6 +112,7 @@ class GoogleSheetTablesTest {
                 RowChange.Delete(9),
                 RowChange.Append(mapOf("ID" to "b", "Monto" to 1, "Detalle" to null)),
             ))),
+            noBudgetChanges,
         )
         val expected = """{"requests":[
             {"updateCells":{"start":{"sheetId":7,"rowIndex":5,"columnIndex":0},"fields":"userEnteredValue",

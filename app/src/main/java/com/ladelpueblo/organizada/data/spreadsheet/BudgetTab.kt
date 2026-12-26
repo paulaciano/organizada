@@ -3,6 +3,7 @@ package com.ladelpueblo.organizada.data.spreadsheet
 import com.ladelpueblo.organizada.domain.Category
 import com.ladelpueblo.organizada.domain.CategoryGroup
 import com.ladelpueblo.organizada.domain.Currency
+import com.ladelpueblo.organizada.domain.MovementClass
 import com.ladelpueblo.organizada.domain.MovementType
 import java.time.YearMonth
 
@@ -31,6 +32,15 @@ const val UNCATEGORIZED = "Sin categoría"
 const val USD_TITLE = "Movimientos en dólares"
 const val USD_RESULT = "Resultado en dólares"
 const val RESULT_NOTE = "Si da negativo, es lo que ese mes sale de tus ahorros o inversiones."
+
+/** The condition that leaves out the movements that do not count for the next month. */
+internal val NOT_ONE_OFF = "\"<>${MovementClass.ONE_OFF.label}\""
+
+/** What was paid in the category of that [row] in the month of [previousMonth], both as named in the spreadsheet (B2). */
+internal fun defaultBudget(row: Int, previousMonth: String, reference: (column: String) -> String) = CellValue.Formula(
+    "=MAX(0;SUMIFS(${reference("Monto")};${reference("Categoría")};\$A$row;${reference("Mes")};$previousMonth;" +
+        "${reference("Moneda")};\"${Currency.ARS.label}\";${reference("Clase")};$NOT_ONE_OFF))",
+)
 
 /** The reading tab: one row per category and a Budget/Real pair of columns per month (B1). */
 fun budgetTab(categories: List<Category>, firstMonth: YearMonth, months: Int = BUDGET_MONTHS): BudgetTab =
@@ -69,7 +79,7 @@ private class BudgetTabBuilder(private val firstMonth: YearMonth, private val mo
             addRow(
                 BudgetRowKind.CATEGORY,
                 category.name,
-                { if (it == 0) CellValue.Number(0) else CellValue.Formula("=${budgetColumn(it - 1)}$row") },
+                { if (it == 0) CellValue.Number(0) else defaultBudget(row, monthCell(it - 1), movementsTab::columnReference) },
                 { categorized(it, row, Currency.ARS) },
             )
         }

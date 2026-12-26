@@ -1,11 +1,13 @@
 package com.ladelpueblo.organizada.data.local
 
 import android.content.Context
+import com.ladelpueblo.organizada.domain.Budget
 import com.ladelpueblo.organizada.domain.Currency
 import com.ladelpueblo.organizada.domain.Origin
 import com.ladelpueblo.organizada.domain.Rule
 import com.ladelpueblo.organizada.movement
 import java.time.LocalDateTime
+import java.time.YearMonth
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -79,10 +81,12 @@ class LocalDatabaseTest {
     fun Y8_signingOut_leavesNothing() = runTest {
         database.session().save(Session("persona@example.com", "planilla"))
         movements.save(MovementRow(movement("a")), listOf(RuleRow(Rule("comida mascotas", "Mascotas", null))))
+        database.budgets().save(Budget(YearMonth.of(2027, 1), "Auto", 100))
         database.session().deleteEverything()
         assertNull(database.session().current())
         assertEquals(emptyList<Any>(), recent())
         assertEquals(emptyList<Any>(), movements.rules().first())
+        assertEquals(emptyList<Any>(), database.budgets().typed().first())
         assertEquals(emptyList<Any>(), pending())
     }
 

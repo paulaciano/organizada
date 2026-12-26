@@ -1,5 +1,9 @@
 package com.ladelpueblo.organizada.data.google
 
+import com.ladelpueblo.organizada.data.spreadsheet.BudgetCell
+import com.ladelpueblo.organizada.data.spreadsheet.BudgetChanges
+import com.ladelpueblo.organizada.data.spreadsheet.BudgetSheet
+import com.ladelpueblo.organizada.data.spreadsheet.BudgetTab
 import com.ladelpueblo.organizada.data.spreadsheet.DataTab
 import com.ladelpueblo.organizada.data.spreadsheet.Json
 import com.ladelpueblo.organizada.data.spreadsheet.MissingPartException
@@ -7,6 +11,7 @@ import com.ladelpueblo.organizada.data.spreadsheet.RowChange
 import com.ladelpueblo.organizada.data.spreadsheet.SheetTab
 import com.ladelpueblo.organizada.data.spreadsheet.SheetTables
 import com.ladelpueblo.organizada.data.spreadsheet.TabChanges
+import com.ladelpueblo.organizada.data.spreadsheet.budgetRequests
 import com.ladelpueblo.organizada.data.spreadsheet.sheetTab
 import java.net.URLEncoder
 import org.json.JSONArray
@@ -33,14 +38,43 @@ class GoogleSheetTables(private val http: GoogleHttp) : SheetTables {
         }
     }
 
-    override suspend fun write(token: String, spreadsheetId: String, changes: List<TabChanges>) {
+    override suspend fun readBudget(token: String, spreadsheetId: String): BudgetSheet {
+        val range = URLEncoder.encode("'${BudgetTab.NAME}'", "UTF-8")
+        val fields = "sheets(properties(sheetId),protectedRanges(protectedRangeId,range)," +
+            "data(rowData(values(userEnteredValue,effectiveValue))))"
+        val sheet = try {
+            http.get(token, "$SHEETS_URL/$spreadsheetId?ranges=$range&fields=$fields").getJSONArray("sheets").getJSONObject(0)
+        } catch (e: GoogleApiException) {
+            // The answer to a range in a tab that does not exist.
+            throw if (e.status == 400) MissingPartException(BudgetTab.NAME) else e
+        }
+        val rows = sheet.optJSONArray("data").objects().firstOrNull()?.optJSONArray("rowData").objects()
+        return BudgetSheet(
+            sheetId = sheet.getJSONObject("properties").optInt("sheetId"),
+            protectionId = sheet.optJSONArray("protectedRanges").objects().firstOrNull { it.coversTheWholeTab }?.getInt("protectedRangeId"),
+            rows = rows.map { row ->
+                row.optJSONArray("values").objects().map {
+                    BudgetCell(it.optJSONObject("effectiveValue").content(), it.optJSONObject("userEnteredValue").content())
+                }
+            },
+        )
+    }
+
+    override suspend fun write(token: String, spreadsheetId: String, changes: List<TabChanges>, budget: BudgetChanges) {
         http.post(
             token,
             "$SHEETS_URL/$spreadsheetId:batchUpdate?fields=spreadsheetId",
-            mapOf("requests" to changes.flatMap { rowRequests(it.tab, it.rows) }),
+            mapOf("requests" to changes.flatMap { rowRequests(it.tab, it.rows) } + budgetRequests(budget)),
         )
     }
 }
+
+private val JSONObject.coversTheWholeTab: Boolean
+    get() = optJSONObject("range").let { it != null && !it.has("startRowIndex") && !it.has("startColumnIndex") }
+
+/** Null when blank or an error. */
+private fun JSONObject?.content(): Any? =
+    this?.let { listOf("numberValue", "formulaValue", "stringValue", "boolValue").firstNotNullOfOrNull(it::opt) }
 
 private fun JSONArray?.rows(): List<List<Any?>> = if (this == null) emptyList() else List(length()) { row ->
     val cells = getJSONArray(row)

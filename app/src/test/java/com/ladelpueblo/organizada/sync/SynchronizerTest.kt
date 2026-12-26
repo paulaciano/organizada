@@ -1,6 +1,7 @@
 package com.ladelpueblo.organizada.sync
 
 import android.content.Intent
+import com.ladelpueblo.organizada.asRead
 import com.ladelpueblo.organizada.data.google.Authorization
 import com.ladelpueblo.organizada.data.google.ConsentScreen
 import com.ladelpueblo.organizada.data.google.GoogleAccess
@@ -11,6 +12,8 @@ import com.ladelpueblo.organizada.data.local.Session
 import com.ladelpueblo.organizada.data.local.SyncProblem
 import com.ladelpueblo.organizada.data.local.SyncStatus
 import com.ladelpueblo.organizada.data.local.openLocalDatabase
+import com.ladelpueblo.organizada.data.spreadsheet.BudgetCell
+import com.ladelpueblo.organizada.data.spreadsheet.BudgetChanges
 import com.ladelpueblo.organizada.data.spreadsheet.CellValue
 import com.ladelpueblo.organizada.data.spreadsheet.Cells
 import com.ladelpueblo.organizada.data.spreadsheet.DataTab
@@ -18,6 +21,7 @@ import com.ladelpueblo.organizada.data.spreadsheet.RowChange
 import com.ladelpueblo.organizada.data.spreadsheet.SheetTab
 import com.ladelpueblo.organizada.data.spreadsheet.SheetTables
 import com.ladelpueblo.organizada.data.spreadsheet.TabChanges
+import com.ladelpueblo.organizada.data.spreadsheet.budgetTab
 import com.ladelpueblo.organizada.data.spreadsheet.categoriesTab
 import com.ladelpueblo.organizada.data.spreadsheet.movementsTab
 import com.ladelpueblo.organizada.data.spreadsheet.paymentMethodsTab
@@ -25,15 +29,18 @@ import com.ladelpueblo.organizada.data.spreadsheet.rulesTab
 import com.ladelpueblo.organizada.data.spreadsheet.serialDate
 import com.ladelpueblo.organizada.data.spreadsheet.sheetTab
 import com.ladelpueblo.organizada.data.spreadsheet.toCells
+import com.ladelpueblo.organizada.domain.Budget
 import com.ladelpueblo.organizada.domain.Currency
 import com.ladelpueblo.organizada.domain.MovementClass
 import com.ladelpueblo.organizada.domain.MovementStatus
 import com.ladelpueblo.organizada.domain.MovementType
 import com.ladelpueblo.organizada.domain.Origin
 import com.ladelpueblo.organizada.domain.Rule
+import com.ladelpueblo.organizada.domain.budgetKey
 import com.ladelpueblo.organizada.domain.defaultCategories
 import com.ladelpueblo.organizada.domain.defaultPaymentMethods
 import com.ladelpueblo.organizada.movement
+import com.ladelpueblo.organizada.with
 import java.io.IOException
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -53,6 +60,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 
 private val SESSION = Session("persona@example.com", "planilla")
+private val JANUARY = YearMonth.of(2027, 1)
 private val NOW = LocalDateTime.of(2027, 1, 20, 10, 0)
 
 @RunWith(RobolectricTestRunner::class)
@@ -459,6 +467,76 @@ class SynchronizerTest {
         assertEquals(setOf(changed), rules())
     }
 
+    @Test
+    fun B3_budgetsGoBothWays() = test {
+        sheets.type("Auto", JANUARY, 1_000)
+        sync()
+        assertEquals(100_000L, budget("Auto", JANUARY))
+        assertNull("the default one is not stored", budget("Auto", JANUARY.plusMonths(1)))
+
+        database.budgets().save(Budget(JANUARY, "Auto", 250_050))
+        assertEquals(1, database.movements().pendingCount().first())
+        sync()
+        assertEquals(2_500.5, sheets.budgetCell("Auto", JANUARY).value)
+        assertEquals(250_050L, budget("Auto", JANUARY))
+        assertEquals(0, database.movements().pendingCount().first())
+
+        database.budgets().save(Budget(JANUARY.plusMonths(1), "Auto", 100))
+        sync()
+        database.budgets().reset(JANUARY.plusMonths(1), "Auto")
+        sync()
+        assertTrue(sheets.budgetCell("Auto", JANUARY.plusMonths(1)).hasDefaultBudget)
+        assertNull(budget("Auto", JANUARY.plusMonths(1)))
+    }
+
+    @Test
+    fun B10_budgetChangedDuringTheSync_isKept() = test {
+        database.budgets().save(Budget(JANUARY, "Auto", 100))
+        sheets.afterWrite = {
+            sheets.afterWrite = {}
+            database.budgets().save(Budget(JANUARY, "Auto", 200))
+        }
+        sync()
+        assertEquals(200L, budget("Auto", JANUARY))
+        assertEquals(1, database.movements().pendingCount().first())
+    }
+
+    @Test
+    fun Y6_invalidBudget_isReportedAndTheLastGoodOneIsKept() = test {
+        sheets.type("Auto", JANUARY, 1_000)
+        sync()
+        sheets.type("Auto", JANUARY, "mucho")
+        sync()
+        assertEquals(1, status()?.invalidRows)
+        assertEquals(100_000L, budget("Auto", JANUARY))
+    }
+
+    @Test
+    fun Y3_budgetTabThatChangesBetweenReadingAndWriting_isReadAgain() = test {
+        sync()
+        database.budgets().save(Budget(JANUARY, "Auto", 100))
+        sheets.afterRead = {
+            sheets.afterRead = {}
+            sheets.budget = sheets.budget.copy(rows = sheets.budget.rows.toMutableList().apply { add(2, listOf(BudgetCell("nota", "nota"))) })
+        }
+        sync()
+        assertEquals(1.0, sheets.budgetCell("Auto", JANUARY).value)
+    }
+
+    @Test
+    fun B1_monthsOfTheMovements_areAdded_exceptFarAwayOnes() = test {
+        fun inMonth(id: String, date: LocalDate) = movement(id).copy(date = date, month = YearMonth.from(date))
+        sheets.add(inMonth("read", LocalDate.of(2026, 12, 30)), inMonth("mistyped", LocalDate.of(2062, 1, 5)))
+        save(inMonth("waiting", LocalDate.of(2028, 1, 5)))
+        sync()
+        val changes = checkNotNull(sheets.lastBudget)
+        assertEquals(listOf(YearMonth.of(2026, 12)), changes.earlier)
+        assertEquals(listOf(YearMonth.of(2028, 1)), changes.later)
+    }
+
+    private suspend fun budget(category: String, month: YearMonth) =
+        database.budgets().byKey(budgetKey(month, category))?.budget?.cents
+
     private suspend fun rules() = database.movements().rules().first().map { it.rule }.toSet()
 
     private fun test(block: suspend kotlinx.coroutines.CoroutineScope.() -> Unit) = runTest {
@@ -498,6 +576,15 @@ private class FakeSheets : SheetTables {
     private val ruleHeader = rulesTab.columns.map { it.name }
     var writes = 0
     var afterWrite: suspend () -> Unit = {}
+    var budget = budgetTab(defaultCategories, JANUARY).asRead()
+    var lastBudget: BudgetChanges? = null
+
+    fun budgetCell(category: String, month: YearMonth) =
+        budget.cell(checkNotNull(budget.rowOf(category)), budget.months.getValue(month))
+
+    fun type(category: String, month: YearMonth, value: Any) {
+        budget = budget.with(checkNotNull(budget.rowOf(category)), budget.months.getValue(month), BudgetCell(value, value))
+    }
     var afterRead: () -> Unit = {}
 
     fun add(vararg added: com.ladelpueblo.organizada.domain.Movement) = added.forEach { movements += it.toCells().toMutableMap() }
@@ -522,8 +609,15 @@ private class FakeSheets : SheetTables {
         }.also { afterRead() }
     }
 
-    override suspend fun write(token: String, spreadsheetId: String, changes: List<TabChanges>) {
+    override suspend fun readBudget(token: String, spreadsheetId: String) = budget
+
+    override suspend fun write(token: String, spreadsheetId: String, changes: List<TabChanges>, budget: BudgetChanges) {
         writes++
+        lastBudget = budget
+        // Adding columns is tested on its own.
+        if (!budget.addsMonths) {
+            budget.cells.forEach { (at, value) -> this.budget = this.budget.with(at.row, at.column, value.asRead()) }
+        }
         changes.forEach { apply(if (it.tab.name == "Reglas") rules else movements, it.rows) }
         afterWrite()
     }

@@ -95,6 +95,7 @@
     <string name="filter_class">Clase</string>
     <string name="filter_origin">Origen</string>
     <string name="filter_status">Estado</string>
+    <string name="filter_chosen">%1$s: %2$s</string>
     <string name="filter_any">Cualquiera</string>
     <string name="filter_clear">Quitar filtros</string>
     <plurals name="movement_count">

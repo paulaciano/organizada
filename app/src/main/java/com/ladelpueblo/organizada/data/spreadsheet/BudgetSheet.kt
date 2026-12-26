@@ -21,7 +21,7 @@ data class BudgetCell(val value: Any? = null, val entered: Any? = null) {
 data class BudgetSheet(val sheetId: Int, val protectionId: Int?, val rows: List<List<BudgetCell>>) {
     /** The Budget column of each month. The Real is in the next one. */
     val months: Map<YearMonth, Int> = rows.firstOrNull().orEmpty().withIndex().drop(1)
-        .mapNotNull { (column, cell) -> (cell.value as? Number)?.let { YearMonth.from(dateTimeOf(it.toDouble())) to column } }
+        .mapNotNull { (column, cell) -> monthOf(cell)?.let { it to column } }
         .toMap()
         .toSortedMap()
         .ifEmpty { throw MissingPartException("${BudgetTab.NAME}, meses") }
@@ -39,6 +39,16 @@ data class BudgetSheet(val sheetId: Int, val protectionId: Int?, val rows: List<
 
     fun cell(row: Int, column: Int): BudgetCell = rows[row].getOrElse(column) { BudgetCell() }
 }
+
+// Only what the app writes there: any other number is a column added by the user.
+private fun monthOf(header: BudgetCell): YearMonth? = (header.value as? Number)?.toDouble()
+    ?.takeIf { it in MONTH_SERIALS }
+    ?.let { dateTimeOf(it) }
+    ?.takeIf { it.dayOfMonth == 1 }
+    ?.let { YearMonth.from(it) }
+
+/** From 2000 to 2173. */
+private val MONTH_SERIALS = 36_526.0..100_000.0
 
 /** Positions are the ones after adding the [earlier] and [later] months. */
 class BudgetChanges(
@@ -104,7 +114,12 @@ fun planBudget(
             }
             when {
                 // Clearing a cell brings the default Budget back.
-                cell?.entered == null -> cells[BudgetPosition(row, column)] = default(month, row)
+                cell?.entered == null -> {
+                    val value = default(month, row)
+                    cells[BudgetPosition(row, column)] = value
+                    // A zero does not follow the month before, so the phone has to know it (B7).
+                    if (value is CellValue.Number) typed += Budget(month, category, 0)
+                }
                 cell.hasDefaultBudget -> Unit
                 else -> cents(cell.value)?.let { typed += Budget(month, category, it) }
                     ?: invalid.put(key, "${BudgetTab.NAME}, fila ${row + 1}, $category")

@@ -33,9 +33,11 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.ladelpueblo.organizada.R
 import com.ladelpueblo.organizada.domain.CategoryMonth
@@ -94,12 +96,7 @@ fun CategoryScreen(
                     Text(formatMonth(summary.month), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (failed) ProblemText(R.string.budget_failed)
                     summary.category(name)?.let { category ->
-                        val reason = when {
-                            name !in month.withBudgetRow -> R.string.budget_no_row
-                            !hasBudgetColumns(summary.month, YearMonth.from(today)) -> R.string.budget_far_month
-                            else -> null
-                        }
-                        BudgetCard(category, summary.month, reason) { onChangeBudget(summary.month, name, it) }
+                        BudgetCard(category, summary.month, month.whyBudgetIsFixed(name, today)) { onChangeBudget(summary.month, name, it) }
                     }
                     if (movements.isEmpty()) Text(stringResource(R.string.home_empty_month))
                 }
@@ -107,6 +104,13 @@ fun CategoryScreen(
             movementDays(movements.groupBy { it.date }.toList(), today, showsCategory = false, onEdit = onEdit)
         }
     }
+}
+
+/** Null if the Budget can be changed (B3). */
+internal fun MonthView.whyBudgetIsFixed(category: String, today: LocalDate): Int? = when {
+    category !in withBudgetRow -> R.string.budget_no_row
+    !hasBudgetColumns(summary.month, YearMonth.from(today)) -> R.string.budget_far_month
+    else -> null
 }
 
 @Composable
@@ -154,21 +158,22 @@ private fun BudgetCard(
 
 @Composable
 private fun BudgetDialog(category: CategoryMonth, month: YearMonth, onChange: (Long?) -> Unit, onDismiss: () -> Unit) {
-    val current = category.progress.budget
-    var amount by rememberSaveable { mutableStateOf(Amount.of(current)) }
+    // The one it had when opened: a sync may change it meanwhile.
+    val initial = rememberSaveable { category.progress.budget }
+    var field by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(selected(initial)) }
     var backToDefault by rememberSaveable { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focus.requestFocus() }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.budget_title, category.category.name)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                LaunchedEffect(Unit) { focus.requestFocus() }
                 OutlinedTextField(
-                    value = amount.digits,
+                    value = field,
                     onValueChange = {
-                        amount = Amount(amount.digits).typed(it).copy(negative = false)
-                        backToDefault = false
+                        if (it.text != field.text) backToDefault = false
+                        field = cleaned(it)
                     },
                     modifier = Modifier.fillMaxWidth().focusRequester(focus),
                     label = { Text(formatMonth(month)) },
@@ -184,21 +189,32 @@ private fun BudgetDialog(category: CategoryMonth, month: YearMonth, onChange: (L
                 }
                 Text(stringResource(before, monthName(month.minusMonths(1)), pesos(category.defaultBudget)))
                 TextButton(onClick = {
-                    amount = Amount.of(category.defaultBudget)
+                    field = selected(category.defaultBudget)
                     backToDefault = true
                 }) { Text(stringResource(R.string.budget_use_default)) }
             }
         },
         confirmButton = {
             TextButton(
-                enabled = amount.digits.isNotEmpty(),
+                enabled = field.text.isNotEmpty(),
                 onClick = {
                     onDismiss()
                     // Saving it as it was does not turn the default one into a typed one.
-                    if (backToDefault) onChange(null) else if (amount.cents != current) onChange(amount.cents)
+                    val cents = Amount(field.text).cents
+                    if (backToDefault) onChange(null) else if (cents != initial) onChange(cents)
                 },
             ) { Text(stringResource(R.string.entry_save)) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
+}
+
+/** All selected, so typing replaces it. */
+private fun selected(cents: Long): TextFieldValue = Amount.of(cents).digits.let { TextFieldValue(it, TextRange(0, it.length)) }
+
+private fun cleaned(typed: TextFieldValue): TextFieldValue {
+    val digits = Amount().typed(typed.text).digits
+    if (digits == typed.text) return typed
+    val cursor = typed.selection.end + digits.length - typed.text.length
+    return TextFieldValue(digits, TextRange(cursor.coerceIn(0, digits.length)))
 }

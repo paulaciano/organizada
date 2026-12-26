@@ -2,11 +2,10 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [0.3.0] - 2026-12-26
 
 ### Added
 - Budgets typed in the spreadsheet are synced with the app, and the months missing in Presupuesto are added.
-
 - "Mes" tab: what is left to spend of the budget, in total and per category, and then income, savings and dollars. Tapping a category lists its movements and lets the user change its budget for that month, also offline.
 - Movements list by month, with filters that combine, a text search in every month, and the count and totals of what is listed.
 - Saving a movement dated more than a year away asks for confirmation.
@@ -14,6 +13,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Changed
 - The app opens on the movements of the current month instead of the last ones entered.
 - In a new spreadsheet, each month's Budget starts from what was paid the month before, without the Puntual movements, instead of repeating the previous Budget.
+- An income or savings row typed in the spreadsheet without a category is reported instead of being added up.
+
+### Fixed
+- A row typed in the spreadsheet with only a date and an amount is taken as an expense to review, instead of being rejected.
+- Extra spaces around a name in Movimientos no longer keep the spreadsheet from counting the row.
 
 ## [0.2.0] - 2026-12-24
 

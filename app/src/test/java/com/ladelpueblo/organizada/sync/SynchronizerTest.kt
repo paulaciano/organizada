@@ -48,6 +48,7 @@ import java.time.YearMonth
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.yield
 import org.junit.After
@@ -197,6 +198,35 @@ class SynchronizerTest {
         sheets.writes = 0
         sync()
         assertEquals("a complete row is not written again", 0, sheets.writes)
+    }
+
+    @Test
+    fun Y5_rowWithOnlyDateAndAmount_isAnExpenseToReview() = test {
+        sheets.movements += mutableMapOf("Fecha" to serialDate(LocalDate.of(2027, 1, 8)), "Monto" to 1_000)
+        sync()
+        val added = local().single()
+        assertEquals(MovementType.EXPENSE to null, added.type to added.category)
+        assertEquals(MovementStatus.TO_REVIEW, added.status)
+        assertEquals("Gasto", sheets.movements.single()["Tipo"])
+        assertEquals(0, status()?.invalidRows)
+    }
+
+    @Test
+    fun Y6_incomeOrSavingsWithoutACategory_isReported() = test {
+        listOf("Ingreso", "Ahorro").forEach { type ->
+            sheets.movements += mutableMapOf("Fecha" to serialDate(LocalDate.of(2027, 1, 8)), "Tipo" to type, "Monto" to 1_000)
+        }
+        sync()
+        assertEquals(emptySet<String>(), localIds())
+        assertEquals(SyncStatus(invalidRows = 2, detail = "Movimientos, fila 2, Categoría"), status())
+    }
+
+    @Test
+    fun B7_extraSpaces_areRemovedSoTheFormulasCountTheRow() = test {
+        sheets.add(movement("a"))
+        sheets.row("a") += mapOf("Categoría" to "Mascotas ", "Moneda" to " ARS")
+        sync()
+        assertEquals(listOf("Mascotas", "ARS"), listOf("Categoría", "Moneda").map(sheets.row("a")::get))
     }
 
     @Test
@@ -504,10 +534,11 @@ class SynchronizerTest {
         sheets.afterWrite = {
             sheets.afterWrite = {}
             database.budgets().save(Budget(JANUARY, "Auto", 200))
+            database.budgets().save(Budget(JANUARY, "Salidas", 300))
         }
         sync()
-        assertEquals(200L, budget("Auto", JANUARY))
-        assertEquals(1, database.movements().pendingCount().first())
+        assertEquals(listOf(200L, 300L), listOf(budget("Auto", JANUARY), budget("Salidas", JANUARY)))
+        assertEquals(2, database.movements().pendingCount().first())
     }
 
     @Test
@@ -524,12 +555,14 @@ class SynchronizerTest {
     fun Y3_budgetTabThatChangesBetweenReadingAndWriting_isReadAgain() = test {
         sync()
         database.budgets().save(Budget(JANUARY, "Auto", 100))
-        sheets.afterRead = {
-            sheets.afterRead = {}
+        sheets.afterReadBudget = {
+            sheets.afterReadBudget = {}
             sheets.budget = sheets.budget.copy(rows = sheets.budget.rows.toMutableList().apply { add(2, listOf(BudgetCell("nota", "nota"))) })
         }
         sync()
         assertEquals(1.0, sheets.budgetCell("Auto", JANUARY).value)
+        assertEquals("the row that took its place", "nota", sheets.budget.rows[2].first().value)
+        assertEquals(1, sheets.budget.rows[2].size)
     }
 
     @Test
@@ -541,6 +574,30 @@ class SynchronizerTest {
         val changes = checkNotNull(sheets.lastBudget)
         assertEquals(listOf(YearMonth.of(2026, 12)), changes.earlier)
         assertEquals(listOf(YearMonth.of(2028, 1)), changes.later)
+    }
+
+    @Test
+    fun B1_monthOfABudgetChangedInTheApp_isAdded() = test {
+        database.budgets().save(Budget(YearMonth.of(2028, 1), "Auto", 100))
+        sync()
+        assertEquals(listOf(YearMonth.of(2028, 1)), checkNotNull(sheets.lastBudget).later)
+    }
+
+    @Test
+    fun B7_zerosOfTheMonthsAddedBefore_areKnownRightAway() = test {
+        val december = LocalDate.of(2026, 12, 30)
+        sheets.add(movement("a").copy(date = december, month = YearMonth.from(december)))
+        sync()
+        assertEquals(0L, budget("Mascotas", YearMonth.from(december)))
+    }
+
+    @Test
+    fun Y8_anotherAccountDuringASync_neverWritesOnTheOldSpreadsheet() = test {
+        save(movement("a"))
+        sheets.afterReadBudget = { runBlocking { database.session().save(Session("otra@example.com", "otra")) } }
+        sync()
+        assertEquals(0, sheets.writes)
+        assertEquals(1, database.movements().pendingCount().first())
     }
 
     private suspend fun budget(category: String, month: YearMonth) =
@@ -595,6 +652,7 @@ private class FakeSheets : SheetTables {
         budget = budget.with(checkNotNull(budget.rowOf(category)), budget.months.getValue(month), BudgetCell(value, value))
     }
     var afterRead: () -> Unit = {}
+    var afterReadBudget: () -> Unit = {}
 
     fun add(vararg added: com.ladelpueblo.organizada.domain.Movement) = added.forEach { movements += it.toCells().toMutableMap() }
     fun ids() = movements.map { it["ID"] }
@@ -618,7 +676,7 @@ private class FakeSheets : SheetTables {
         }.also { afterRead() }
     }
 
-    override suspend fun readBudget(token: String, spreadsheetId: String) = budget
+    override suspend fun readBudget(token: String, spreadsheetId: String) = budget.also { afterReadBudget() }
 
     override suspend fun write(token: String, spreadsheetId: String, changes: List<TabChanges>, budget: BudgetChanges) {
         writes++

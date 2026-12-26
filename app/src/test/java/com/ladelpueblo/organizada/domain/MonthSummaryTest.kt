@@ -85,6 +85,35 @@ class MonthSummaryTest {
     }
 
     @Test
+    fun B8_withoutAskingForAll_onlyTheOnesInUseAreShown() {
+        val inactive = Category("Gimnasio", CategoryGroup.FIXED, active = false)
+        fun shown(all: Boolean, vararg movements: Movement) =
+            monthSummary(january, movements.toList(), listOf(Category("Auto", CategoryGroup.FIXED), inactive), emptyMap())
+                .groups.flatMap { it.shown(all) }.map { it.category.name }
+        assertEquals(emptyList<String>(), shown(all = false))
+        assertEquals(listOf("Auto"), shown(all = false, paid("Auto", 1)))
+        assertEquals("M9", listOf("Auto"), shown(all = true))
+        assertEquals("M9", listOf("Auto", "Gimnasio"), shown(all = true, paid("Gimnasio", 1)))
+    }
+
+    @Test
+    fun B4_categoriesNoLongerInTheSpreadsheet_stillAddUp() {
+        val renamed = paid("Michis", 5_000)
+        val salary = paid("Salario", 90_000).copy(type = MovementType.INCOME)
+        val summary = summary(renamed, salary, paid(null, 400))
+        assertEquals(5_400L, summary.uncategorized)
+        assertEquals(Progress(0, 5_400), summary.spending)
+        assertEquals(90_000L, summary.groups.first { it.group == CategoryGroup.INCOME }.total.real)
+        assertTrue(renamed in summary.movementsOf(MovementFilter.NO_CATEGORY))
+    }
+
+    @Test
+    fun B1_months_haveColumnsUpToAYearAway() {
+        assertTrue(hasBudgetColumns(january.minusMonths(12), january) && hasBudgetColumns(january.plusMonths(12), january))
+        assertFalse(hasBudgetColumns(january.minusMonths(13), january) || hasBudgetColumns(january.plusMonths(13), january))
+    }
+
+    @Test
     fun B9_progress_tellsWhatIsLeftOrOver() {
         assertEquals(-4_000L, Progress(50_000, 54_000).left)
         val used = mapOf(

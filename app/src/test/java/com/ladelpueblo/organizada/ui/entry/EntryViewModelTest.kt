@@ -1,6 +1,7 @@
 package com.ladelpueblo.organizada.ui.entry
 
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
 import com.ladelpueblo.organizada.data.local.CategoryRow
 import com.ladelpueblo.organizada.data.local.ChangeKind
 import com.ladelpueblo.organizada.data.local.MovementRow
@@ -13,10 +14,12 @@ import com.ladelpueblo.organizada.domain.Rule
 import com.ladelpueblo.organizada.domain.defaultCategories
 import com.ladelpueblo.organizada.domain.defaultPaymentMethods
 import com.ladelpueblo.organizada.movement
+import com.ladelpueblo.organizada.stop
 import java.time.LocalDate
 import java.time.LocalDateTime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -24,7 +27,6 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
-import kotlinx.coroutines.delay
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -42,6 +44,7 @@ class EntryViewModelTest {
     private val database = openLocalDatabase(RuntimeEnvironment.getApplication())
     private val now = LocalDateTime.of(2027, 1, 5, 10, 0)
     private val market = Rule("super centro", "Supermercado", MovementClass.VARIABLE, timesUsed = 3)
+    private val opened = mutableListOf<ViewModel>()
     private var syncs = 0
 
     @Before
@@ -49,6 +52,7 @@ class EntryViewModelTest {
 
     @After
     fun tearDown() {
+        opened.stop()
         Dispatchers.resetMain()
         database.close()
     }
@@ -166,7 +170,7 @@ class EntryViewModelTest {
     private suspend fun rules() = database.movements().rules().first().map { it.rule }
 
     private fun viewModel(savedState: SavedStateHandle) =
-        EntryViewModel(database, { syncs++ }, savedState, { now }, { throw AssertionError(it) })
+        EntryViewModel(database, { syncs++ }, savedState, { now }, { throw AssertionError(it) }).also { opened += it }
 
     private fun test(block: suspend (EntryViewModel) -> Unit) = runBlocking {
         database.session().save(Session("persona@example.com", "planilla"))

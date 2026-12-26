@@ -32,7 +32,6 @@ import kotlinx.coroutines.flow.Flow
         SyncStatus::class,
     ],
     version = 5,
-    exportSchema = false,
 )
 @ColumnTypeConverters(DateConverters::class)
 abstract class LocalDatabase : RoomDatabase() {
@@ -45,8 +44,8 @@ abstract class LocalDatabase : RoomDatabase() {
 fun openLocalDatabase(context: Context): LocalDatabase =
     Room.databaseBuilder(context, LocalDatabase::class.java, "organizada.db")
         .setDriver(AndroidSQLiteDriver())
-        // Only until the first release: afterwards it would lose the changes that were not uploaded.
-        .fallbackToDestructiveMigration(dropAllTables = true)
+        // Versions before 0.3.0. From there on every change needs a migration: this loses what was not uploaded.
+        .fallbackToDestructiveMigrationFrom(dropAllTables = true, 1, 2, 3, 4)
         .build()
 
 /** Every write also leaves its [PendingChange], in the same transaction (Y1). */

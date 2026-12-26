@@ -33,7 +33,6 @@ import androidx.compose.ui.unit.dp
 import com.ladelpueblo.organizada.R
 import com.ladelpueblo.organizada.domain.CategoryMonth
 import com.ladelpueblo.organizada.domain.Currency
-import com.ladelpueblo.organizada.domain.GroupMonth
 import com.ladelpueblo.organizada.domain.MonthSummary
 import com.ladelpueblo.organizada.domain.MovementFilter
 import com.ladelpueblo.organizada.domain.MovementType
@@ -106,9 +105,6 @@ private fun LazyListScope.incomeAndSavings(summary: MonthSummary, showsAll: Bool
         }
     }
 }
-
-/** Inactive ones only while they still have something (M9). */
-private fun GroupMonth.shown(all: Boolean) = categories.filter { it.isInUse || (all && it.category.active) }
 
 @Composable
 private fun Spending(progress: Progress) = Surface(

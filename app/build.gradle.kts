@@ -16,8 +16,8 @@ android {
         applicationId = "com.ladelpueblo.organizada"
         minSdk = 26
         targetSdk = 37
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
     }
 
     buildTypes {
@@ -30,6 +30,8 @@ android {
             }
         }
     }
+    // The screen tests need the texts of the app.
+    testOptions.unitTests.isIncludeAndroidResources = true
     buildFeatures {
         compose = true
         buildConfig = true
@@ -38,6 +40,10 @@ android {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
     }
+}
+
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
 }
 
 dependencies {
@@ -50,6 +56,10 @@ dependencies {
     implementation(libs.kotlinx.coroutines.play.services)
     implementation(libs.play.services.auth)
     ksp(libs.androidx.room.compiler)
+    // The empty screen where the tests show the app's.
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.compose.ui.test.junit4)
     // The org.json in Android's test stubs has no code.
     testImplementation(libs.json)
     testImplementation(libs.junit)

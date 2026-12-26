@@ -228,6 +228,10 @@ class Entry(val form: EntryForm, val catalog: Catalog, val today: LocalDate, val
     /** M14 */
     val canSave: Boolean = form.amount.cents != 0L && category != null && paymentMethod != null
 
+    /** M17. An old movement does not ask again each time it is corrected. */
+    val hasUnlikelyDate: Boolean =
+        date != original?.date && date !in today.minusYears(1)..today.plusYears(1)
+
     fun suggestions(field: TextField): List<Suggestion> = when (field) {
         TextField.DETAIL -> catalog.suggestions(field, form.typedDetail, form.type)
         TextField.MERCHANT -> catalog.suggestions(field, form.merchant, form.type)

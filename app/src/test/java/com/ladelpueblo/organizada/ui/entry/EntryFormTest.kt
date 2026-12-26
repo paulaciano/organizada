@@ -272,6 +272,18 @@ class EntryFormTest {
     }
 
     @Test
+    fun M17_datesMoreThanAYearAway_askFirst() {
+        fun asks(date: LocalDate, original: Movement? = null) = entry(EntryForm(date = date), original = original).hasUnlikelyDate
+        assertFalse(asks(today.minusYears(1)))
+        assertFalse(asks(today.plusYears(1)))
+        assertTrue(asks(today.minusYears(1).minusDays(1)))
+        assertTrue(asks(today.plusYears(1).plusDays(1)))
+        val old = movement("a").copy(date = today.minusYears(3))
+        assertFalse("not changed", asks(old.date, old))
+        assertTrue(asks(old.date.minusDays(1), old))
+    }
+
+    @Test
     fun M11_correctingWhatWasToReview_leavesItOk_andPaidInCash() {
         val original = movement("a").copy(status = MovementStatus.TO_REVIEW, paymentMethod = "")
         val history = listOf(movement("b").copy(paymentMethod = "Mercado Pago"))

@@ -20,6 +20,7 @@ import com.ladelpueblo.organizada.ui.WelcomeScreen
 import com.ladelpueblo.organizada.ui.entry.EntryScreen
 import com.ladelpueblo.organizada.ui.entry.EntryViewModel
 import com.ladelpueblo.organizada.ui.home.HomeScreen
+import com.ladelpueblo.organizada.ui.home.MovementsViewModel
 import com.ladelpueblo.organizada.ui.signin.SignInState
 import com.ladelpueblo.organizada.ui.signin.SignInViewModel
 import com.ladelpueblo.organizada.ui.theme.OrganizadaTheme
@@ -29,6 +30,7 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
     private val signIn: SignInViewModel by viewModels { SignInViewModel.Factory }
     private val entry: EntryViewModel by viewModels { EntryViewModel.Factory }
+    private val movements: MovementsViewModel by viewModels { MovementsViewModel.Factory }
 
     // The app may stay open in the background overnight.
     private var today by mutableStateOf(LocalDate.now())
@@ -46,7 +48,8 @@ class MainActivity : ComponentActivity() {
             val sync by signIn.sync.collectAsState()
             OrganizadaTheme {
                 val catalog by entry.catalog.collectAsState()
-                val recent by entry.recent.collectAsState()
+                val list by movements.list.collectAsState()
+                val selection by movements.selection.collectAsState()
                 val listState = rememberLazyListState()
                 val account = state
                 val loaded = catalog
@@ -67,13 +70,18 @@ class MainActivity : ComponentActivity() {
                     else -> HomeScreen(
                         account = account,
                         sync = sync,
-                        movements = recent,
+                        list = list,
+                        selection = selection,
                         today = today,
                         listState = listState,
+                        onSelect = movements::select,
                         onAdd = { entry.open() },
                         onEdit = { entry.open(it) },
                         onSignIn = signIn::signIn,
-                        onSignOut = signIn::signOut,
+                        onSignOut = {
+                            movements.reset()
+                            signIn.signOut()
+                        },
                         onSync = signIn::syncNow,
                         onStartOver = signIn::startOver,
                     )
@@ -86,6 +94,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         today = LocalDate.now()
+        movements.dayChanged(today)
         signIn.syncNow()
     }
 

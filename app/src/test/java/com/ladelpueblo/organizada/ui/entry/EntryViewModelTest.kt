@@ -112,7 +112,7 @@ class EntryViewModelTest {
     @Test
     fun Y1_correcting_replacesTheMovement() = test { viewModel ->
         database.movements().save(MovementRow(movement("a")))
-        viewModel.open(viewModel.recent.first { it?.size == 1 }?.single())
+        viewModel.open(movements().single())
         viewModel.fill(viewModel.form.copy(amount = Amount("52000")), addAnother = false)
         assertEquals(listOf(movement("a").copy(cents = 5_200_000, modified = now)), movements())
         assertEquals(1, database.movements().pendingCount().first())
@@ -161,7 +161,7 @@ class EntryViewModelTest {
 
     private suspend fun EntryViewModel.awaitResult() = withTimeout(5_000) { while (isOpen && result == null) delay(5) }
 
-    private suspend fun movements() = database.movements().recent(10).first().map { it.movement }
+    private suspend fun movements() = database.movements().all().first().map { it.movement }
 
     private suspend fun rules() = database.movements().rules().first().map { it.rule }
 

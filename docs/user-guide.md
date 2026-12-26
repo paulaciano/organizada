@@ -22,6 +22,8 @@ Tap **Cargar**.
 
 Only the amount and the category are required.
 
+If the date is more than a year away, the app asks before saving, in case it was a mistake.
+
 **Dollars.** Tap **Cambiar clase o moneda** and choose **Dólares**. The amount stays in dollars: it is never converted or added to the totals in pesos.
 
 **Credit cards.** They are not offered as a payment method, because those expenses come from the card's statement. Importing statements is a coming [stage](07-roadmap.md).
@@ -34,9 +36,18 @@ If you choose a different category for something it already knows, **Cambiar tam
 
 What you bought counts more than where: pet food can always go to Mascotas, whatever the shop.
 
+## See your movements
+
+The app opens on the movements of the current month, with the latest first. The arrows next to the month go to the one before or after. Credit card expenses appear in the month their statement is paid.
+
+- **Buscar** looks for a text in every month: what it is, the shop or person, and the category. Accents and capital letters do not matter.
+- **Filtrar** shows only the movements of a category, payment method, class, origin or status. You can combine them, also with a search. **Quitar filtros** shows everything again.
+
+With a search or a filter, the app also shows how many movements there are and how much they add up to.
+
 ## Correct or delete
 
-The app opens on the last movements entered. Tap one to correct it and then **Guardar**, or tap **Borrar** to delete it. Deleting also removes it from the spreadsheet.
+Tap a movement in the list to correct it and then **Guardar**, or tap **Borrar** to delete it. Deleting also removes it from the spreadsheet.
 
 ## Your spreadsheet
 

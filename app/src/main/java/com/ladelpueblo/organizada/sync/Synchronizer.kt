@@ -118,6 +118,8 @@ class Synchronizer(
             val latest = sheets.read(token, session.spreadsheetId, listOf(movementsTab, rulesTab))
             if (latest != listOf(movementRows, ruleRows)) return null
             if (!budget.changes.isEmpty && sheets.readBudget(token, session.spreadsheetId) != budgetSheet) return null
+            // The waiting changes may already be of another account. Nothing of this sync is saved then.
+            if (database.session().current() != session) return SyncStatus()
             sheets.write(token, session.spreadsheetId, changes, budget.changes)
         }
         database.sync().merge(

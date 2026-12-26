@@ -23,15 +23,23 @@ data class CategoryMonth(val category: Category, val progress: Progress, val def
     val isInUse: Boolean get() = progress.budget != 0L || progress.real != 0L
 }
 
-data class GroupMonth(val group: CategoryGroup, val categories: List<CategoryMonth>) {
-    val total: Progress = categories.map { it.progress }.fold(Progress(0, 0), Progress::plus)
+data class GroupMonth(
+    val group: CategoryGroup,
+    val categories: List<CategoryMonth>,
+    /** In income or savings whose category is no longer in the spreadsheet. */
+    val withoutCategory: Long = 0,
+) {
+    val total: Progress = categories.map { it.progress }.fold(Progress(0, withoutCategory), Progress::plus)
+
+    /** The ones in use or, with [all], every one that is still active (B8, M9). */
+    fun shown(all: Boolean): List<CategoryMonth> = categories.filter { it.isInUse || (all && it.category.active) }
 }
 
 /** Everything the Month view shows, computed like the Presupuesto tab (B7). */
 class MonthSummary(
     val month: YearMonth,
     val groups: List<GroupMonth>,
-    /** Pesos in movements without a category (B4). */
+    /** Pesos in expenses without a category, or whose category is no longer in the spreadsheet (B4). */
     val uncategorized: Long,
     /** Cents of a dollar for each category that has any, with the ones without a category as null (B6). */
     val dollars: List<Pair<String?, Long>>,
@@ -45,7 +53,9 @@ class MonthSummary(
     fun category(name: String): CategoryMonth? = groups.flatMap { it.categories }.find { it.category.name == name }
 
     /** [name] is [MovementFilter.NO_CATEGORY] for the ones without one. */
-    fun movementsOf(name: String): List<Movement> = movements.filter { it.category.orEmpty() == name }
+    fun movementsOf(name: String): List<Movement> = movements.filter { movement ->
+        movement.category?.takeIf { category(it) != null }.orEmpty() == name
+    }
 }
 
 /** @param typedBudgets by key, the Budgets that do not follow the month before (B3). */
@@ -55,9 +65,17 @@ fun monthSummary(
     categories: List<Category>,
     typedBudgets: Map<String, Long>,
 ): MonthSummary {
+    val names = categories.map { it.name }.toSet()
+    fun List<Movement>.sumByCategory(condition: (Movement) -> Boolean): Map<String?, Long> = filter(condition)
+        .groupBy { movement -> movement.category?.takeIf { it in names } }
+        .mapValues { (_, group) -> group.sumOf { it.cents } }
+
     val ofMonth = movements.filter { it.month == month }
     val pesos = ofMonth.sumByCategory { it.currency == Currency.ARS }
     val dollars = ofMonth.sumByCategory { it.currency == Currency.USD }
+    val withoutCategory = ofMonth.filter { it.currency == Currency.ARS && it.category !in names }
+        .groupBy { it.type }
+        .mapValues { (_, group) -> group.sumOf { it.cents } }
     val before = movements.filter { it.month == month.minusMonths(1) }
         .sumByCategory { it.currency == Currency.ARS && it.movementClass != MovementClass.ONE_OFF }
     val groups = CategoryGroup.entries.map { group ->
@@ -68,16 +86,14 @@ fun monthSummary(
                 val budget = typedBudgets[budgetKey(month, category.name)] ?: default
                 CategoryMonth(category, Progress(budget, pesos[category.name] ?: 0), default)
             },
+            withoutCategory = if (group.type == MovementType.EXPENSE) 0 else withoutCategory[group.type] ?: 0,
         )
     }
     return MonthSummary(
         month = month,
         groups = groups,
-        uncategorized = pesos[null] ?: 0,
+        uncategorized = withoutCategory[MovementType.EXPENSE] ?: 0,
         dollars = (categories.map { it.name } + null).mapNotNull { name -> dollars[name]?.let { name to it } },
         movements = ofMonth,
     )
 }
-
-private fun List<Movement>.sumByCategory(condition: (Movement) -> Boolean): Map<String?, Long> =
-    filter(condition).groupBy { it.category }.mapValues { (_, group) -> group.sumOf { it.cents } }

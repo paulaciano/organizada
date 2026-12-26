@@ -65,7 +65,8 @@ Tap a movement in the list to correct it and then **Guardar**, or tap **Borrar**
 Open it from the **⋮** menu, **Abrir la planilla**.
 
 - **Presupuesto:** what you planned and what you really paid, per category and month. Each month starts with what you really paid the month before, leaving out the movements of class **Puntual**. To change it, write in the yellow cells; if you clear a cell, the app fills it in again. Movements in dollars appear apart.
-- **Movimientos:** all your movements. You can correct them or add rows here: only the date and the amount are required. A row without a payment method is taken as paid in cash, and one without a category counts as "Sin categoría".
+- **Movimientos:** all your movements. You can correct them or add rows here: only the date and the amount are required. A row without a payment method is taken as paid in cash, and one without a category counts as an expense in "Sin categoría". Income and savings need their category: without it, the app tells you and does not count them.
+- **Categorías:** do not change the names here yet: Presupuesto would not follow the change. Managing categories is a coming [stage](07-roadmap.md).
 - **Reglas:** what the app remembers. You can add, change or delete rows.
 
 Google Sheets shows a warning before you change most of the other cells. You can accept it, but do not rename the tabs or the columns: the app needs them.

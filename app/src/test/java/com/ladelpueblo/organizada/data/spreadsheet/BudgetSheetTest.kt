@@ -130,6 +130,13 @@ class BudgetSheetTest {
     }
 
     @Test
+    fun B1_columnsAddedByTheUser_areNotMonths() {
+        val header = listOf(2_027.0, 1e15, 36_526.5 + 10).map { BudgetCell(it, it) }
+        val wider = sheet.copy(rows = listOf(sheet.rows.first() + header) + sheet.rows.drop(1))
+        assertEquals(sheet.months, wider.months)
+    }
+
+    @Test
     fun tabWithoutMonths_isReported() {
         val missing = assertThrows(MissingPartException::class.java) { sheet.copy(rows = sheet.rows.drop(1)) }
         assertEquals("Presupuesto, meses", missing.part)

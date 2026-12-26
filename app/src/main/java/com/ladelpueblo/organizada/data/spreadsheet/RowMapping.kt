@@ -53,6 +53,9 @@ fun SheetRow.toMovement(
     now: LocalDateTime,
 ): Movement {
     val category = text("Categoría")?.let { categories[it] ?: throw InvalidCellException("Categoría") }
+    val type = category?.group?.type ?: option("Tipo", MovementType.entries) ?: MovementType.EXPENSE
+    // It would be added up as an expense.
+    if (category == null && type != MovementType.EXPENSE) throw InvalidCellException("Categoría")
     val date = dateTime("Fecha")?.toLocalDate() ?: throw InvalidCellException("Fecha")
     val created = dateTime("Creado") ?: now
     val origin = option("Origen", Origin.entries) ?: Origin.MANUAL
@@ -62,7 +65,7 @@ fun SheetRow.toMovement(
         date = date,
         // Only a statement line can count in another month (M6, M7).
         month = dateTime("Mes")?.takeIf { origin == Origin.STATEMENT }?.let(YearMonth::from) ?: YearMonth.from(date),
-        type = category?.group?.type ?: option("Tipo", MovementType.entries) ?: throw InvalidCellException("Tipo"),
+        type = type,
         category = category?.name,
         movementClass = option("Clase", MovementClass.entries) ?: defaultClass(category?.group),
         detail = text("Detalle").orEmpty(),
@@ -89,7 +92,8 @@ fun SheetRow.missingCells(movement: Movement): Cells = movement.toCells().filter
     when (column) {
         "ID", "Tipo" -> current != value
         "Mes" -> (current as? Number)?.toDouble() != (value as Long).toDouble()
-        else -> current == null && value != null
+        // The formulas do not ignore extra spaces around a name.
+        else -> (current == null && value != null) || (current is String && current != value && current.trim() == value)
     }
 }
 

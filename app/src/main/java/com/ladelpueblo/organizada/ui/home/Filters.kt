@@ -135,7 +135,8 @@ private fun <T : Any> FilterMenu(
             onSelect(value)
         },
     )
-    Choice(selected?.let(label) ?: stringResource(title), selected = selected != null, opensMenu = true) {
+    val name = stringResource(title)
+    Choice(selected?.let { stringResource(R.string.filter_chosen, name, label(it)) } ?: name, selected = selected != null, opensMenu = true) {
         focusManager.clearFocus()
         open = true
     }

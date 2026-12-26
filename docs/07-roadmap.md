@@ -6,7 +6,7 @@ The documents above describe the finished app. It is built in these stages, each
 |---|---|---|
 | 0.1.0 | Foundation: project setup, Google sign-in, create or find the spreadsheet with all its tabs and default data | Done |
 | 0.2.0 | Quick entry, correcting and deleting the last movements, and rules, working offline with sync | Done |
-| 0.3.0 | Month view with budget and the full movements list with filters | **Next** |
-| 0.4.0 | Statement import (BBVA and Mercado Pago) and the To review inbox | |
+| 0.3.0 | Month view with budget and the full movements list with filters | Done |
+| 0.4.0 | Statement import (BBVA and Mercado Pago) and the To review inbox | **Next** |
 | 0.5.0 | Pending-statement notice and the More screens | |
 | 1.0.0 | Hardening from real use | |

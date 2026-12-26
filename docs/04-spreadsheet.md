@@ -83,7 +83,7 @@ Columns: ID · Tarjeta · Cierre · Vencimiento · Próximo cierre · Próximo v
 
 The app finds each cell by the category name in the first column and the month in the first row. A Budget cell with the default formula follows the month before; any other content is a value typed by the user (B3). If the user clears a Budget cell, the app writes the default formula again.
 
-The Budget values are the only data the app reads from this tab; everything else is formulas the app creates and repairs if needed.
+The Budget values are the only data the app reads from this tab; everything else is formulas the app creates. It fills in a Budget cell that was cleared, but does not repair a formula replaced by hand.
 
 ## Reading rows edited by hand
 

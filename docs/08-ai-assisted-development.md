@@ -1,4 +1,4 @@
-# 9. AI-assisted development
+# 8. AI-assisted development
 
 Organizada is built with an AI coding assistant (Claude Code) working under the direction of the product owner.
 

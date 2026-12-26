@@ -28,7 +28,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Screen with a button to open the spreadsheet, the account and sign out.
 - Clear messages, with a retry, when there is no connection or access is not granted.
 - Development variant, "Organizada Dev", with its own folder and spreadsheet.
-- Documentation, architecture decision records and local setup guide.
+- Documentation and architecture decision records.
 
 ### Security
 - Access is limited to the `drive.file` scope. There is no server, no analytics and no Android backup of the app's data.

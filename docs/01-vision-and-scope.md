@@ -8,11 +8,11 @@ Every month shows **what is paid that month**. A credit-card purchase counts in 
 
 ## Users
 
-One person per spreadsheet. Each user signs in with their own Google account, and the app keeps their data in a spreadsheet in their own Google Drive. Several people can use the app, each with their own spreadsheet; nobody shares data.
+One person per spreadsheet. Each user signs in with their own Google account, and the app keeps their data in a spreadsheet in their own Google Drive. Nobody shares data.
 
 ## Non-negotiable conditions
 
-1. Native Android app, distributed as an installable file (no app store).
+1. Native Android app.
 2. The data lives in a Google Sheets spreadsheet in the user's Drive. There is no backend and no external database. The spreadsheet is readable without the app.
 3. The app only sees the Drive files it creates.
 4. No e-mail reading and no AI. What cannot be resolved with **Rules** goes to the user (the **To review** inbox).
@@ -60,7 +60,7 @@ The app has its own colors, plum with peach accents, and follows the phone's lig
 
 ## Out of scope
 
-- Reading e-mail, AI of any kind, investments, shared spreadsheets, iPhone, app stores.
+- Reading e-mail, AI of any kind, investments, shared spreadsheets, iPhone.
 - Statement formats other than BBVA and Mercado Pago (added on request).
 - Opening a PDF by sharing it from another app, and home-screen shortcuts.
 - Phone notifications (the pending notice is shown inside the app).

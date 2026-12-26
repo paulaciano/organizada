@@ -31,7 +31,7 @@ import kotlinx.coroutines.flow.Flow
         PaymentMethodRow::class,
         SyncStatus::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = false,
 )
 @ColumnTypeConverters(DateConverters::class)

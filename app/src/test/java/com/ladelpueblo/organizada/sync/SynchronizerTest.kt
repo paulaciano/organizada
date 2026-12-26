@@ -316,6 +316,7 @@ class SynchronizerTest {
     fun Y7_listsAreRead_inTheirOrder() = test {
         sync()
         assertEquals(defaultCategories, database.sync().categories().first().map { it.category })
+        assertTrue(database.sync().categories().first().all { it.hasBudgetRow })
         assertEquals(defaultPaymentMethods, database.sync().paymentMethods().first().map { it.method })
     }
 
@@ -487,6 +488,14 @@ class SynchronizerTest {
         sync()
         assertTrue(sheets.budgetCell("Auto", JANUARY.plusMonths(1)).hasDefaultBudget)
         assertNull(budget("Auto", JANUARY.plusMonths(1)))
+    }
+
+    @Test
+    fun B3_categoriesWithoutARowInPresupuesto_areMarked() = test {
+        val row = checkNotNull(sheets.budget.rowOf("Auto"))
+        sheets.budget = sheets.budget.with(row, 0, BudgetCell("Otra", "Otra"))
+        sync()
+        assertEquals(listOf("Auto"), database.sync().categories().first().filter { !it.hasBudgetRow }.map { it.category.name })
     }
 
     @Test

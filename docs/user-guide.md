@@ -45,6 +45,17 @@ The app opens on the movements of the current month, with the latest first. The 
 
 With a search or a filter, the app also shows how many movements there are and how much they add up to.
 
+## See how the month is going
+
+The **Mes** tab starts with how much of your budget is left to spend, or by how much you went over. Then each category shows the same, with what you spent. Income, savings and movements in dollars come last.
+
+Only the categories with something are shown; **Ver todas las categorías** shows the rest.
+
+Tap a category to see its movements of that month and to change its budget:
+
+- Each month starts with what you really paid the month before, leaving out the movements of class **Puntual**.
+- **Cambiar presupuesto** sets another amount only for that month. **Usar ese valor** goes back to what you paid the month before.
+
 ## Correct or delete
 
 Tap a movement in the list to correct it and then **Guardar**, or tap **Borrar** to delete it. Deleting also removes it from the spreadsheet.

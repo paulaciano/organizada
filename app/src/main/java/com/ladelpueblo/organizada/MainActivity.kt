@@ -19,8 +19,10 @@ import com.ladelpueblo.organizada.data.google.PendingIntentScreen
 import com.ladelpueblo.organizada.ui.WelcomeScreen
 import com.ladelpueblo.organizada.ui.entry.EntryScreen
 import com.ladelpueblo.organizada.ui.entry.EntryViewModel
+import com.ladelpueblo.organizada.ui.home.CategoryScreen
+import com.ladelpueblo.organizada.ui.home.HomeLists
 import com.ladelpueblo.organizada.ui.home.HomeScreen
-import com.ladelpueblo.organizada.ui.home.MovementsViewModel
+import com.ladelpueblo.organizada.ui.home.HomeViewModel
 import com.ladelpueblo.organizada.ui.signin.SignInState
 import com.ladelpueblo.organizada.ui.signin.SignInViewModel
 import com.ladelpueblo.organizada.ui.theme.OrganizadaTheme
@@ -30,7 +32,7 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
     private val signIn: SignInViewModel by viewModels { SignInViewModel.Factory }
     private val entry: EntryViewModel by viewModels { EntryViewModel.Factory }
-    private val movements: MovementsViewModel by viewModels { MovementsViewModel.Factory }
+    private val home: HomeViewModel by viewModels { HomeViewModel.Factory }
 
     // The app may stay open in the background overnight.
     private var today by mutableStateOf(LocalDate.now())
@@ -48,11 +50,13 @@ class MainActivity : ComponentActivity() {
             val sync by signIn.sync.collectAsState()
             OrganizadaTheme {
                 val catalog by entry.catalog.collectAsState()
-                val list by movements.list.collectAsState()
-                val selection by movements.selection.collectAsState()
-                val listState = rememberLazyListState()
+                val list by home.list.collectAsState()
+                val selection by home.selection.collectAsState()
+                val month by home.month.collectAsState()
+                val lists = HomeLists(rememberLazyListState(), rememberLazyListState(), rememberLazyListState())
                 val account = state
                 val loaded = catalog
+                val openCategory = selection.openCategory
                 when {
                     account !is SignInState.SignedIn -> WelcomeScreen(account, onSignIn = signIn::signIn)
                     entry.isOpen && loaded != null -> {
@@ -67,19 +71,31 @@ class MainActivity : ComponentActivity() {
                             onClose = entry::close,
                         )
                     }
+                    openCategory != null -> CategoryScreen(
+                        name = openCategory,
+                        month = month,
+                        today = today,
+                        listState = lists.category,
+                        failed = home.budgetFailed,
+                        onChangeBudget = home::changeBudget,
+                        onAdd = { entry.open() },
+                        onEdit = { entry.open(it) },
+                        onClose = { home.select { it.copy(openCategory = null) } },
+                    )
                     else -> HomeScreen(
                         account = account,
                         sync = sync,
                         list = list,
                         selection = selection,
+                        month = month,
                         today = today,
-                        listState = listState,
-                        onSelect = movements::select,
+                        lists = lists,
+                        onSelect = home::select,
                         onAdd = { entry.open() },
                         onEdit = { entry.open(it) },
                         onSignIn = signIn::signIn,
                         onSignOut = {
-                            movements.reset()
+                            home.reset()
                             signIn.signOut()
                         },
                         onSync = signIn::syncNow,
@@ -94,7 +110,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         today = LocalDate.now()
-        movements.dayChanged(today)
+        home.dayChanged(today)
         signIn.syncNow()
     }
 

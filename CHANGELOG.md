@@ -7,6 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 - Budgets typed in the spreadsheet are synced with the app, and the months missing in Presupuesto are added.
 
+- "Mes" tab: what is left to spend of the budget, in total and per category, and then income, savings and dollars. Tapping a category lists its movements and lets the user change its budget for that month, also offline.
 - Movements list by month, with filters that combine, a text search in every month, and the count and totals of what is listed.
 - Saving a movement dated more than a year away asks for confirmation.
 

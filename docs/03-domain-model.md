@@ -112,6 +112,9 @@ Enumerations:
 - **M14.** Entering a movement by hand requires an amount other than zero and a category. "¿Qué es?" (saved in Detalle) and "¿Dónde o a quién?" (saved in Comercio o destinatario) are both optional.
 - **M15.** Without a rule, the form proposes class Fijo for categories of the group Fijos and Variable for the rest.
 - **M16.** The form proposes today's date, ARS, and the payment method last used for that type of movement. In sight are the five categories used most in the movements entered by hand in the last three months, plus the one chosen; the rest are under "Ver todas". "Guardar y otro" keeps the type and the date.
+- **M17.** Saving a movement dated more than a year away from today asks for confirmation first, in case the date was a typing mistake.
+- **M18. List.** The movements list shows the ones imputed to the selected month (M6, M7), whatever their origin, from the latest date to the earliest. It starts on the current month, and the Month view shows the same selected month.
+- **M19. Filters and search.** Filters by category, payment method, class, origin and status combine: a movement is listed if it meets all of them. Searching a text looks in what it is, the merchant and the category, ignoring upper case and accents, in every month. With a filter or a search, the list shows how many movements there are and their total, separately for expenses, income and savings, and USD apart (M5).
 
 ## R — Rules
 
@@ -158,13 +161,16 @@ Enumerations:
 
 ## B — Budget and month view
 
-- **B1.** The Presupuesto tab has a Budget/Real pair of columns per month, starting with the month the spreadsheet was created, for 12 months. When a movement falls in a month without columns, the columns for it (and any gap) are added.
+- **B1.** The Presupuesto tab has a Budget/Real pair of columns per month, starting with the month the spreadsheet was created, for 12 months. When a movement falls in a month without columns, the columns for it (and any gap) are added: later months repeat the Budget (B2) and earlier ones start with a Budget of zero. Months more than a year away from today are not added, so a mistyped date does not fill the tab with columns.
 - **B2.** By default a month's Budget repeats the previous month's (a formula). A value typed by the user replaces it.
-- **B3.** From the Month view the Budget of a category can be changed for that month, optionally "aplicar también a los meses siguientes", which resets the following months to repeat it.
+- **B3.** From the Month view the Budget of a category can be changed for that month. "Aplicar también a los meses siguientes", ticked by default, carries it on up to the next month where the user typed a value, which is kept. Example: with 700.000 typed in March, changing January to 650.000 also changes February, and March stays at 700.000. Unticked, only that month changes and the following ones keep what they had.
 - **B4.** Real = sum of the ARS movements of that category and imputed month, whatever their status. ARS movements with no category add up in a "Sin categoría" row.
 - **B5.** Month result = Ingresos − Gastos − Ahorro, with the note "Si da negativo, es lo que ese mes sale de tus ahorros o inversiones."
 - **B6.** USD movements (income, savings and expenses) are shown apart ("Movimientos en dólares": Real per category and month, no Budget), with their own result, and never added to ARS totals. This part only appears when there are USD movements, and lists only the categories that have any.
 - **B7.** The app shows the same numbers as the spreadsheet: both compute them with the same rules.
+- **B8.** The Month view shows the categories with a Budget or a Real other than zero in that month, and the rest under "Ver todas". Group subtotals always include every category.
+- **B9.** An expense category whose Real is higher than its Budget shows by how much. Income and savings do not: there, more than planned is good.
+- **B10.** The Budget changed in the app follows the rules of any other change: it works offline (Y1), and if the same cell was also changed in the spreadsheet before syncing, the app wins (Y4).
 
 ## Y — Sync
 

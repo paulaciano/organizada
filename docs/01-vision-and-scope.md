@@ -32,13 +32,13 @@ Two optional fields describe the movement: **"¿Qué es?"** (what was bought) an
 
 An amount in dollars stays in dollars; the app never converts it.
 
-The last movements entered by hand are listed as soon as the app opens. Tapping one opens it in the same form, to correct or delete it.
+### Movements ("Movimientos", home screen)
+The app opens on the list of the current month's movements, newest first. Tapping one opens it in the entry form, to correct or delete it. Changing the category or class affects only that movement, unless the user also chooses to change the Rule.
 
-### Month view ("Mes", home screen)
-For the selected month: income, expenses, savings and the month's result (red if negative); the status of each credit card's statement; Budget vs Real per category grouped as in the spreadsheet, with a progress bar; the USD movements apart, when there are any. The Budget can be changed here, for that month or also for the following ones. While a statement due that month is missing, the screen warns that the Real is not complete yet.
+The list can be filtered by category, payment method, class, origin and status, and shows the total of what is listed. Searching a text looks in every month. "Cargar" is always at hand, here and in the Month view.
 
-### Movements
-The list of the selected month, newest first, with filters (category, payment method, class, origin, status) and text search. Any movement can be edited (except its ID) or deleted. Changing the category or class affects only that movement, unless the user also chooses to change the Rule.
+### Month view ("Mes")
+For the selected month: income, expenses, savings and the month's result (red if negative); the status of each credit card's statement; Budget vs Real per category grouped as in the spreadsheet, with a progress bar and how much an expense went over; the USD movements apart, when there are any. Only the categories in use are shown, and the rest are under "Ver todas". Tapping a category lists its movements of that month. The Budget can be changed here, for that month or also for the following ones. While a statement due that month is missing, the screen warns that the Real is not complete yet.
 
 ### Statement import ("Importar resumen")
 A clear "Importar resumen" button inside the app opens a PDF from the phone. Supported formats: **BBVA** (Mastercard and Visa) and **Mercado Pago** credit card. The app shows a preview (dates, totals, whether they match the statement's own totals, each line with its proposed category or "To review", the lines that will be ignored) and saves everything together on confirmation. Importing the same statement again never duplicates; replacing it keeps the user's corrections.

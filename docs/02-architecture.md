@@ -112,4 +112,4 @@ Both can be installed side by side; the development variant never touches the re
 | Files | Google Drive API v3 | https://developers.google.com/drive/api/guides/about-sdk |
 | PDF text | PdfBox-Android | https://github.com/TomRoush/PdfBox-Android |
 
-Exact libraries and versions are fixed when they are introduced, following the dependency rules in [06-build-and-release.md](06-build-and-release.md).
+Exact libraries and versions are fixed when they are introduced, following the dependency rules in [06-build-and-tests.md](06-build-and-tests.md).

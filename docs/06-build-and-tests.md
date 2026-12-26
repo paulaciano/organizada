@@ -1,6 +1,4 @@
-# 6. Build, tests and release
-
-To build and run the app on your computer, see [08-local-setup.md](08-local-setup.md).
+# 6. Build and tests
 
 ## Automated tests
 
@@ -23,15 +21,13 @@ GitHub Actions runs lint and the tests and builds both variants on every pull re
 - New or manually updated dependencies must have been published at least one week earlier.
 - Dependabot covers Gradle and GitHub Actions, at most every 3 days, with a 3-day cooldown.
 
-## Contributing
+## Working on the code
 
 - Small pull requests, one feature each, from `main`; branches `feat/…`, `fix/…`, `docs/…`, `chore/…`, `test/…`.
 - [Conventional Commits](https://www.conventionalcommits.org).
 - Nothing reaches `main` without a pull request, green CI and the owner's merge (squash).
 - Code and docs must agree: a change to a rule updates [03-domain-model.md](03-domain-model.md) in the same pull request.
 
-## Release and installation
+## Versions
 
-- Release builds are signed locally with a key kept outside the repository.
-- Installation is by APK: the user opens the file on the phone and allows "install unknown apps".
 - `versionName` follows the stage version ([07-roadmap.md](07-roadmap.md)); `versionCode` increases with every release.

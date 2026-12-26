@@ -1,0 +1,66 @@
+# User guide
+
+How to use Organizada. The app is in Spanish, so buttons and fields appear here with their Spanish names.
+
+## First time
+
+1. Tap **Entrar con Google**, choose your account and grant the permission. The app can only see and change the files it creates, nothing else in your Drive.
+2. The app creates a folder `Organizada` in your Drive, with the spreadsheet `Organizada - Finanzas` inside. It already has categories and payment methods.
+
+This first step needs a connection. After that the app also works without one.
+
+## Enter an expense, income or savings
+
+Tap **Cargar**.
+
+1. Choose **Gasto**, **Ingreso** or **Ahorro**.
+2. Type the amount. If it is a refund, tap **+/−**: it subtracts instead of adding.
+3. If you want, fill in **¿Qué es?** (what you bought) and **¿Dónde o a quién?** (the shop or person). The app suggests texts it already knows.
+4. Choose the category. The ones you use most are in sight; the rest are in **Ver todas**.
+5. Check the payment method and the date.
+6. Tap **Guardar**, or **Guardar y otro** to enter another one with the same type and date.
+
+Only the amount and the category are required.
+
+**Dollars.** Tap **Cambiar clase o moneda** and choose **Dólares**. The amount stays in dollars: it is never converted or added to the totals in pesos.
+
+**Credit cards.** They are not offered as a payment method, because those expenses come from the card's statement. Importing statements is a coming [stage](07-roadmap.md).
+
+## Let the app remember
+
+When you enter something new, the box **Recordar “…” para la próxima** saves its category. The next time you type the same text, the app fills the category in.
+
+If you choose a different category for something it already knows, **Cambiar también la regla “…”** changes it from then on. Leave it unticked to change only that movement.
+
+What you bought counts more than where: pet food can always go to Mascotas, whatever the shop.
+
+## Correct or delete
+
+The app opens on the last movements entered. Tap one to correct it and then **Guardar**, or tap **Borrar** to delete it. Deleting also removes it from the spreadsheet.
+
+## Your spreadsheet
+
+Open it from the **⋮** menu, **Abrir la planilla**.
+
+- **Presupuesto:** what you planned and what you really paid, per category and month. Write your budget in the yellow cells; each month repeats the previous one until you change it. Movements in dollars appear apart.
+- **Movimientos:** all your movements. You can correct them or add rows here: only the date and the amount are required. A row without a payment method is taken as paid in cash, and one without a category counts as "Sin categoría".
+- **Reglas:** what the app remembers. You can add, change or delete rows.
+
+Google Sheets shows a warning before you change most of the other cells. You can accept it, but do not rename the tabs or the columns: the app needs them.
+
+## Sync
+
+The app uploads your changes by itself when there is a connection, and reads yours from the spreadsheet when it opens. To do it right away, use **⋮**, **Sincronizar ahora**.
+
+| Message | What to do |
+|---|---|
+| Todo sincronizado | Nothing: the app and the spreadsheet match. |
+| … cambios sin subir | Nothing: they are uploaded when there is a connection. |
+| Hay … filas de la planilla con datos que la app no entiende | Correct that row in the spreadsheet. |
+| Falta una parte de la planilla que la app necesita | Put the tab or column back with the same name and sync. |
+| Organizada ya no tiene permiso para usar tu planilla | Tap **Volver a entrar**. |
+| Tu planilla está en la papelera de Drive o fue borrada | Restore it in Drive and tap **Ya la recuperé**, or tap **Empezar con una nueva**, which starts empty. |
+
+## Sign out
+
+**⋮**, **Cerrar sesión**. Your spreadsheet stays in your Drive, and signing in again finds it. If there are changes that were not uploaded, the app warns you first, because they would be lost.

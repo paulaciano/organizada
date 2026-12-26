@@ -52,9 +52,9 @@ fun openLocalDatabase(context: Context): LocalDatabase =
 /** Every write also leaves its [PendingChange], in the same transaction (Y1). */
 @Dao
 abstract class MovementDao {
-    /** The last ones entered by hand, whatever their date. */
-    @Query("SELECT * FROM movements WHERE origin = 'MANUAL' ORDER BY created DESC LIMIT :limit")
-    abstract fun recent(limit: Int): Flow<List<MovementRow>>
+    /** From the latest date to the earliest, and the last ones entered first (M18). */
+    @Query("SELECT * FROM movements ORDER BY date DESC, created DESC")
+    abstract fun all(): Flow<List<MovementRow>>
 
     /** The newest first. */
     @Query("SELECT * FROM movements WHERE date >= :from ORDER BY created DESC")

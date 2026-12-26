@@ -29,8 +29,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -74,7 +72,6 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -86,6 +83,7 @@ import com.ladelpueblo.organizada.R
 import com.ladelpueblo.organizada.domain.Currency
 import com.ladelpueblo.organizada.domain.MovementClass
 import com.ladelpueblo.organizada.domain.MovementType
+import com.ladelpueblo.organizada.ui.Choice
 import com.ladelpueblo.organizada.ui.ConfirmDialog
 import com.ladelpueblo.organizada.ui.dateText
 import com.ladelpueblo.organizada.ui.symbol
@@ -120,6 +118,9 @@ fun EntryScreen(
     val detailFocus = remember { FocusRequester() }
     var discarding by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf(false) }
+    // Whether to add another afterwards, while asking about the date.
+    var confirmingDate by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    val save = { addAnother: Boolean -> if (entry.hasUnlikelyDate) confirmingDate = addAnother else onSave(addAnother) }
     val isNew = entry.original == null
     val close = { if (entry.hasChanges) discarding = true else onClose() }
     BackHandler(onBack = close)
@@ -160,7 +161,7 @@ fun EntryScreen(
             if (!isShort) {
                 SaveButtons(
                     entry,
-                    onSave,
+                    save,
                     Modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp),
                 )
             }
@@ -184,7 +185,7 @@ fun EntryScreen(
             }
             ClassAndCurrency(entry, onChange)
             RememberCheckbox(entry, onChange)
-            if (isShort) SaveButtons(entry, onSave)
+            if (isShort) SaveButtons(entry, save)
         }
     }
 
@@ -195,6 +196,16 @@ fun EntryScreen(
             dismiss = stringResource(if (isNew) R.string.entry_keep_editing else R.string.entry_keep_correcting),
             onDismiss = { discarding = false },
             onConfirm = onClose,
+        )
+    }
+    confirmingDate?.let { addAnother ->
+        ConfirmDialog(
+            question = stringResource(R.string.entry_date_question),
+            warning = stringResource(R.string.entry_date_warning, dateText(entry.date, entry.today)),
+            confirm = stringResource(R.string.entry_save),
+            dismiss = stringResource(R.string.entry_date_review),
+            onDismiss = { confirmingDate = null },
+            onConfirm = { onSave(addAnother) },
         )
     }
     if (deleting) {
@@ -462,23 +473,6 @@ private fun <T> ChipRow(options: List<T>, selected: T, label: @Composable (T) ->
             Choice(label(it), selected = it == selected) { onSelect(it) }
         }
     }
-
-@Composable
-private fun Choice(label: String, selected: Boolean, onClick: () -> Unit) = FilterChip(
-    selected = selected,
-    onClick = onClick,
-    label = { Text(label) },
-    leadingIcon = if (selected) {
-        { Text("✓", Modifier.clearAndSetSemantics {}) }
-    } else {
-        null
-    },
-    colors = FilterChipDefaults.filterChipColors(
-        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-        selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-    ),
-)
 
 @Composable
 private fun RememberCheckbox(entry: Entry, onChange: (EntryForm) -> Unit) {

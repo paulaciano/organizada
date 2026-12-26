@@ -28,14 +28,11 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private const val HISTORY_MONTHS = 12L
-
-private const val RECENT = 30
 private const val DRAFT = "draft"
 
 /** What to tell while the form stays open. */
@@ -88,11 +85,6 @@ class EntryViewModel(
             history.map { it.movement },
         )
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, null)
-
-    /** Null while loading. */
-    val recent: StateFlow<List<Movement>?> = database.movements().recent(RECENT)
-        .map { rows -> rows.map { it.movement } }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     /** With a [movement], to correct it. */
     fun open(movement: Movement? = null) {

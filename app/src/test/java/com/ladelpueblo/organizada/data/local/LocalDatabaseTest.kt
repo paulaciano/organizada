@@ -6,6 +6,7 @@ import com.ladelpueblo.organizada.domain.Currency
 import com.ladelpueblo.organizada.domain.Origin
 import com.ladelpueblo.organizada.domain.Rule
 import com.ladelpueblo.organizada.movement
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.YearMonth
 import kotlinx.coroutines.flow.first
@@ -40,7 +41,7 @@ class LocalDatabaseTest {
         movements.save(MovementRow(statementLine))
         database.close()
         database = openLocalDatabase(context)
-        assertEquals(listOf(statementLine), recent())
+        assertEquals(listOf(statementLine), all())
         assertEquals(listOf("a" to ChangeKind.SAVE), pending())
     }
 
@@ -56,17 +57,17 @@ class LocalDatabaseTest {
         movements.save(MovementRow(movement("a")))
         movements.save(MovementRow(movement("a").copy(cents = 5_200_000)))
         assertEquals(listOf("a" to ChangeKind.SAVE), pending())
-        assertEquals(5_200_000L, recent().single().cents)
+        assertEquals(5_200_000L, all().single().cents)
     }
 
     @Test
-    fun recent_isNewestFirstAndLimited() = runTest {
+    fun M18_all_goFromTheLatestDateToTheEarliest() = runTest {
         val noon = LocalDateTime.of(2027, 1, 5, 12, 0)
         movements.save(MovementRow(movement("noon").copy(created = noon)))
         movements.save(MovementRow(movement("later").copy(created = noon.plusSeconds(1))))
-        movements.save(MovementRow(movement("before").copy(created = noon.minusSeconds(1))))
-        movements.save(MovementRow(movement("line").copy(created = noon.plusHours(1), origin = Origin.STATEMENT)))
-        assertEquals("only by hand", listOf("later", "noon"), movements.recent(2).first().map { it.movement.id })
+        movements.save(MovementRow(movement("old").copy(date = LocalDate.of(2026, 11, 4), created = noon.plusHours(1))))
+        movements.save(MovementRow(movement("line").copy(date = LocalDate.of(2027, 1, 6), origin = Origin.STATEMENT)))
+        assertEquals(listOf("line", "later", "noon", "old"), all().map { it.id })
     }
 
     @Test
@@ -84,13 +85,13 @@ class LocalDatabaseTest {
         database.budgets().save(Budget(YearMonth.of(2027, 1), "Auto", 100))
         database.session().deleteEverything()
         assertNull(database.session().current())
-        assertEquals(emptyList<Any>(), recent())
+        assertEquals(emptyList<Any>(), all())
         assertEquals(emptyList<Any>(), movements.rules().first())
         assertEquals(emptyList<Any>(), database.budgets().typed().first())
         assertEquals(emptyList<Any>(), pending())
     }
 
-    private suspend fun recent() = movements.recent(10).first().map { it.movement }
+    private suspend fun all() = movements.all().first().map { it.movement }
 
     private suspend fun pending() = movements.pendingChanges().map { it.key to it.kind }
 }

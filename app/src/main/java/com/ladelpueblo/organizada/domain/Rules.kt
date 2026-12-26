@@ -30,9 +30,11 @@ private val INSTALLMENT = Regex("(\\bc\\.\\s*)?\\b\\d{1,2}/\\d{1,2}\\b")
 private val LONG_NUMBER = Regex("\\d{4,}")
 private val SEPARATORS = Regex("[^a-z0-9]+")
 
+/** Without upper case or accents. */
+fun fold(text: String): String = Normalizer.normalize(text.lowercase(), Normalizer.Form.NFD).replace(ACCENTS, "")
+
 /** What is left of a text to compare it with others (R1). Blank if it has no words. */
-fun normalize(text: String): String = Normalizer.normalize(text.lowercase(), Normalizer.Form.NFD)
-    .replace(ACCENTS, "")
+fun normalize(text: String): String = fold(text)
     .replace(PROCESSOR_PREFIX, "")
     .replace(USD_AMOUNT, " ")
     .replace(INSTALLMENT, " ")

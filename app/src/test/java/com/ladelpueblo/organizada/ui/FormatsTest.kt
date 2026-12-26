@@ -3,8 +3,7 @@ package com.ladelpueblo.organizada.ui
 import com.ladelpueblo.organizada.domain.Currency
 import com.ladelpueblo.organizada.domain.MovementType
 import com.ladelpueblo.organizada.movement
-import com.ladelpueblo.organizada.ui.home.byDay
-import java.time.LocalDate
+import java.time.YearMonth
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -26,12 +25,5 @@ class FormatsTest {
     }
 
     @Test
-    fun lastEntered_areGroupedByTheirDate() {
-        val yesterday = LocalDate.of(2027, 1, 4)
-        val entered = listOf(movement("c").copy(date = yesterday), movement("b"), movement("a").copy(date = yesterday))
-        assertEquals(
-            listOf(LocalDate.of(2027, 1, 5) to listOf("b"), yesterday to listOf("c", "a")),
-            byDay(entered).map { (date, movements) -> date to movements.map { it.id } },
-        )
-    }
+    fun months_areWrittenInSpanish() = assertEquals("Enero 2027", formatMonth(YearMonth.of(2027, 1)))
 }

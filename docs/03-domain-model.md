@@ -112,9 +112,9 @@ Enumerations:
 - **M14.** Entering a movement by hand requires an amount other than zero and a category. "¿Qué es?" (saved in Detalle) and "¿Dónde o a quién?" (saved in Comercio o destinatario) are both optional.
 - **M15.** Without a rule, the form proposes class Fijo for categories of the group Fijos and Variable for the rest.
 - **M16.** The form proposes today's date, ARS, and the payment method last used for that type of movement. In sight are the five categories used most in the movements entered by hand in the last three months, plus the one chosen; the rest are under "Ver todas". "Guardar y otro" keeps the type and the date.
-- **M17.** Saving a movement dated more than a year away from today asks for confirmation first, in case the date was a typing mistake.
+- **M17.** Saving a movement dated more than a year away from today asks for confirmation first, in case the date was a typing mistake. Correcting one without changing its date does not ask.
 - **M18. List.** The movements list shows the ones imputed to the selected month (M6, M7), whatever their origin, from the latest date to the earliest. It starts on the current month, and the Month view shows the same selected month.
-- **M19. Filters and search.** Filters by category, payment method, class, origin and status combine: a movement is listed if it meets all of them. Searching a text looks in what it is, the merchant and the category, ignoring upper case and accents, in every month. With a filter or a search, the list shows how many movements there are and their total, separately for expenses, income and savings, and USD apart (M5).
+- **M19. Filters and search.** Filters by category, payment method, class, origin and status combine: a movement is listed if it meets all of them. Searching a text looks for all its words in what it is, the merchant and the category, ignoring upper case and accents, in every month. With a filter or a search, the list shows how many movements there are and their total, separately for expenses, income and savings, and USD apart (M5).
 
 ## R — Rules
 

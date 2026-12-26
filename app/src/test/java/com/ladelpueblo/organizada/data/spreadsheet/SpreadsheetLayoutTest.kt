@@ -78,11 +78,15 @@ class SpreadsheetLayoutTest {
     }
 
     @Test
-    fun B2_budgetRepeatsThePreviousMonth() {
+    fun B2_budgetIsWhatWasPaidTheMonthBefore_withoutOneOffs() {
         val cells = row("Auto", BudgetRowKind.CATEGORY).cells
         assertEquals(CellValue.Number(0), cells[1])
-        assertEquals(formula("=B8"), cells[3])
-        assertEquals(formula("=D8"), cells[5])
+        fun paidIn(month: String) = formula(
+            "=MAX(0;SUMIFS(Movimientos!\$I:\$I;Movimientos!\$E:\$E;\$A8;Movimientos!\$C:\$C;$month;" +
+                "Movimientos!\$J:\$J;\"ARS\";Movimientos!\$F:\$F;\"<>Puntual\"))",
+        )
+        assertEquals(paidIn("B$1"), cells[3])
+        assertEquals(paidIn("D$1"), cells[5])
     }
 
     @Test

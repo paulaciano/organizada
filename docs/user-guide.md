@@ -42,7 +42,7 @@ The app opens on the last movements entered. Tap one to correct it and then **Gu
 
 Open it from the **⋮** menu, **Abrir la planilla**.
 
-- **Presupuesto:** what you planned and what you really paid, per category and month. Write your budget in the yellow cells; each month repeats the previous one until you change it. Movements in dollars appear apart.
+- **Presupuesto:** what you planned and what you really paid, per category and month. Each month starts with what you really paid the month before, leaving out the movements of class **Puntual**. To change it, write in the yellow cells; if you clear a cell, the app fills it in again. Movements in dollars appear apart.
 - **Movimientos:** all your movements. You can correct them or add rows here: only the date and the amount are required. A row without a payment method is taken as paid in cash, and one without a category counts as "Sin categoría".
 - **Reglas:** what the app remembers. You can add, change or delete rows.
 

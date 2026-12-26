@@ -12,27 +12,32 @@ import androidx.room3.Transaction
 import androidx.room3.ColumnTypeConverters
 import androidx.room3.Upsert
 import androidx.sqlite.driver.AndroidSQLiteDriver
+import com.ladelpueblo.organizada.domain.Budget
 import com.ladelpueblo.organizada.domain.Movement
 import com.ladelpueblo.organizada.domain.Rule
+import com.ladelpueblo.organizada.domain.budgetKey
 import java.time.LocalDate
+import java.time.YearMonth
 import kotlinx.coroutines.flow.Flow
 
 @Database(
     entities = [
         MovementRow::class,
         RuleRow::class,
+        TypedBudgetRow::class,
         PendingChange::class,
         Session::class,
         CategoryRow::class,
         PaymentMethodRow::class,
         SyncStatus::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = false,
 )
 @ColumnTypeConverters(DateConverters::class)
 abstract class LocalDatabase : RoomDatabase() {
     abstract fun movements(): MovementDao
+    abstract fun budgets(): BudgetDao
     abstract fun session(): SessionDao
     abstract fun sync(): SyncDao
 }
@@ -60,7 +65,7 @@ abstract class MovementDao {
     abstract suspend fun pendingChanges(): List<PendingChange>
 
     /** Rules are not counted: they always change together with a movement. */
-    @Query("SELECT COUNT(*) FROM pending_changes WHERE target = 'MOVEMENT'")
+    @Query("SELECT COUNT(*) FROM pending_changes WHERE target != 'RULE'")
     abstract fun pendingCount(): Flow<Int>
 
     @Query("SELECT * FROM movements WHERE id = :id")
@@ -108,6 +113,38 @@ abstract class MovementDao {
 }
 
 @Dao
+abstract class BudgetDao {
+    @Query("SELECT * FROM budgets")
+    abstract fun typed(): Flow<List<TypedBudgetRow>>
+
+    @Query("SELECT * FROM budgets WHERE `key` = :key")
+    abstract suspend fun byKey(key: String): TypedBudgetRow?
+
+    @Transaction
+    open suspend fun save(budget: Budget) {
+        upsert(TypedBudgetRow(budget))
+        enqueue(PendingChange(ChangeTarget.BUDGET, budget.key, ChangeKind.SAVE))
+    }
+
+    /** Back to the default one (B3). */
+    @Transaction
+    open suspend fun reset(month: YearMonth, category: String) {
+        val key = budgetKey(month, category)
+        remove(key)
+        enqueue(PendingChange(ChangeTarget.BUDGET, key, ChangeKind.DELETE))
+    }
+
+    @Upsert
+    protected abstract suspend fun upsert(row: TypedBudgetRow)
+
+    @Query("DELETE FROM budgets WHERE `key` = :key")
+    protected abstract suspend fun remove(key: String)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    protected abstract suspend fun enqueue(change: PendingChange)
+}
+
+@Dao
 abstract class SessionDao {
     @Query("SELECT * FROM session")
     abstract suspend fun current(): Session?
@@ -120,6 +157,7 @@ abstract class SessionDao {
     open suspend fun deleteEverything() {
         deleteMovements()
         deleteRules()
+        deleteBudgets()
         deletePendingChanges()
         deleteCategories()
         deletePaymentMethods()
@@ -132,6 +170,9 @@ abstract class SessionDao {
 
     @Query("DELETE FROM rules")
     protected abstract suspend fun deleteRules()
+
+    @Query("DELETE FROM budgets")
+    protected abstract suspend fun deleteBudgets()
 
     @Query("DELETE FROM pending_changes")
     protected abstract suspend fun deletePendingChanges()
@@ -155,6 +196,9 @@ class SheetContent(
     /** Rows with a value the app cannot use: the phone keeps the last version it understood (Y6). */
     val invalidIds: Set<String>,
     val rules: List<Rule>,
+    val budgets: List<Budget>,
+    /** Like [invalidIds], by key. */
+    val invalidBudgets: Set<String>,
     val categories: List<CategoryRow>,
     val paymentMethods: List<PaymentMethodRow>,
 )
@@ -191,6 +235,10 @@ abstract class SyncDao {
         val rules = content.rules.map { RuleRow(it) }.filter { it.key !in newerRules }
         (ruleKeys() - rules.map { it.key }.toSet() - newerRules).forEach { removeRule(it) }
         upsertRules(rules)
+        val newerBudgets = uploaded.keys(ChangeTarget.BUDGET) + pendingKeys(ChangeTarget.BUDGET)
+        val budgets = content.budgets.map { TypedBudgetRow(it) }.filter { it.key !in newerBudgets }
+        (budgetKeys() - budgets.map { it.key }.toSet() - content.invalidBudgets - newerBudgets).forEach { removeBudget(it) }
+        upsertBudgets(budgets)
         clearCategories()
         insertCategories(content.categories)
         clearPaymentMethods()
@@ -206,6 +254,9 @@ abstract class SyncDao {
     @Query("SELECT `key` FROM rules")
     protected abstract suspend fun ruleKeys(): List<String>
 
+    @Query("SELECT `key` FROM budgets")
+    protected abstract suspend fun budgetKeys(): List<String>
+
     @Query("SELECT `key` FROM pending_changes WHERE target = :target")
     protected abstract suspend fun pendingKeys(target: ChangeTarget): List<String>
 
@@ -217,6 +268,12 @@ abstract class SyncDao {
 
     @Query("DELETE FROM rules WHERE `key` = :key")
     protected abstract suspend fun removeRule(key: String)
+
+    @Query("DELETE FROM budgets WHERE `key` = :key")
+    protected abstract suspend fun removeBudget(key: String)
+
+    @Upsert
+    protected abstract suspend fun upsertBudgets(rows: List<TypedBudgetRow>)
 
     @Upsert
     protected abstract suspend fun upsert(rows: List<MovementRow>)

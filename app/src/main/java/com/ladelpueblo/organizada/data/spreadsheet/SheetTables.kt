@@ -13,8 +13,11 @@ interface SheetTables {
     /** @throws MissingPartException if a tab or a column was removed or renamed. */
     suspend fun read(token: String, spreadsheetId: String, tabs: List<DataTab>): List<SheetTab>
 
+    /** @throws MissingPartException if the tab or its months were removed. */
+    suspend fun readBudget(token: String, spreadsheetId: String): BudgetSheet
+
     /** All or nothing, for all the tabs. */
-    suspend fun write(token: String, spreadsheetId: String, changes: List<TabChanges>)
+    suspend fun write(token: String, spreadsheetId: String, changes: List<TabChanges>, budget: BudgetChanges)
 }
 
 class MissingPartException(val part: String) : Exception("Missing in the spreadsheet: $part")

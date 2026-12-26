@@ -174,6 +174,8 @@ class EntryViewModelTest {
             emptyList(),
             emptySet(),
             listOf(market),
+            emptyList(),
+            emptySet(),
             defaultCategories.mapIndexed { index, it -> CategoryRow(it, index) },
             defaultPaymentMethods.mapIndexed { index, it -> PaymentMethodRow(it, index) },
         )

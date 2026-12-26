@@ -2,6 +2,14 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+- Budgets typed in the spreadsheet are synced with the app, and the months missing in Presupuesto are added.
+
+### Changed
+- In a new spreadsheet, each month's Budget starts from what was paid the month before, without the Puntual movements, instead of repeating the previous Budget.
+
 ## [0.2.0] - 2026-12-24
 
 ### Added

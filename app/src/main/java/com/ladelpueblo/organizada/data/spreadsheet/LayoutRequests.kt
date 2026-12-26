@@ -11,7 +11,7 @@ private const val YELLOW = "FFF2CC"
 private const val WHITE = "FFFFFF"
 private const val COLUMN_WIDTH = 140
 private const val LABEL_WIDTH = 240
-private const val AMOUNT_WIDTH = 110
+internal const val AMOUNT_WIDTH = 110
 private const val PESOS = "\"\$\" #,##0;-\"\$\" #,##0"
 private const val DOLLARS = "\"US\$\" #,##0.00;-\"US\$\" #,##0.00"
 
@@ -110,13 +110,15 @@ private class BudgetRequests(private val sheetId: Int, private val tab: BudgetTa
         )
     }
 
-    /** One range per month and run of consecutive editable rows. */
-    private fun editableRanges(): List<Json> = (1 until columns step 2).flatMap { column ->
-        val editable = tab.rows.indices.filter { column in tab.rows[it].editableColumns }
-        val firstRows = editable.filter { it - 1 !in editable }
-        val lastRows = editable.filter { it + 1 !in editable }
-        firstRows.zip(lastRows) { first, last -> range(sheetId, first, last + 1, column, column + 1) }
-    }
+    private fun editableRanges(): List<Json> =
+        editableRanges(sheetId, tab.rows.indices.filter { tab.rows[it].editableColumns.isNotEmpty() }, (1 until columns step 2).toList())
+}
+
+/** One range per month and run of consecutive editable rows (A4). */
+internal fun editableRanges(sheetId: Int, rows: List<Int>, budgetColumns: List<Int>): List<Json> = budgetColumns.flatMap { column ->
+    val firstRows = rows.filter { it - 1 !in rows }
+    val lastRows = rows.filter { it + 1 !in rows }
+    firstRows.zip(lastRows) { first, last -> range(sheetId, first, last + 1, column, column + 1) }
 }
 
 private val BOLD: Json = mapOf("textFormat" to mapOf("bold" to true))
@@ -143,7 +145,7 @@ private fun rgb(hex: String): Json = listOf("red", "green", "blue")
     .zip(hex.chunked(2)) { name, value -> name to value.toInt(16) / 255.0 }
     .toMap()
 
-private fun request(name: String, vararg fields: Pair<String, Any>): Json = mapOf(name to mapOf(*fields))
+internal fun request(name: String, vararg fields: Pair<String, Any>): Json = mapOf(name to mapOf(*fields))
 
 private fun addSheet(id: Int, title: String, index: Int, rows: Int, columns: Int, frozenRows: Int, frozenColumns: Int) = request(
     "addSheet",
@@ -161,7 +163,7 @@ private fun addSheet(id: Int, title: String, index: Int, rows: Int, columns: Int
 )
 
 /** Without an end row, the range reaches the bottom of the tab. */
-private fun range(sheetId: Int, firstRow: Int, endRow: Int? = null, firstColumn: Int, endColumn: Int): Json = buildMap {
+internal fun range(sheetId: Int, firstRow: Int, endRow: Int? = null, firstColumn: Int, endColumn: Int): Json = buildMap {
     put("sheetId", sheetId)
     put("startRowIndex", firstRow)
     endRow?.let { put("endRowIndex", it) }
@@ -203,7 +205,7 @@ private fun colorWhen(formula: String, range: Json, color: String) = request(
 private fun condition(type: String, values: List<String>): Json =
     mapOf("type" to type, "values" to values.map { mapOf("userEnteredValue" to it) })
 
-private fun columnWidth(sheetId: Int, first: Int, end: Int, pixels: Int) = request(
+internal fun columnWidth(sheetId: Int, first: Int, end: Int, pixels: Int) = request(
     "updateDimensionProperties",
     "range" to mapOf("sheetId" to sheetId, "dimension" to "COLUMNS", "startIndex" to first, "endIndex" to end),
     "properties" to mapOf("pixelSize" to pixels),
@@ -219,7 +221,7 @@ private fun warnOnEdit(sheetId: Int, except: List<Json> = emptyList()) = request
     ),
 )
 
-private fun cell(value: CellValue, format: Json = emptyMap(), note: String? = null): Json = buildMap {
+internal fun cell(value: CellValue, format: Json = emptyMap(), note: String? = null): Json = buildMap {
     when (value) {
         CellValue.Empty -> Unit
         is CellValue.Text -> put("userEnteredValue", mapOf("stringValue" to value.value))

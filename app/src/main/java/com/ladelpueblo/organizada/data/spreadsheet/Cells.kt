@@ -5,7 +5,7 @@ import java.time.YearMonth
 sealed interface CellValue {
     data object Empty : CellValue
     data class Text(val value: String) : CellValue
-    data class Number(val value: Int) : CellValue
+    data class Number(val value: kotlin.Number) : CellValue
     data class Month(val value: YearMonth) : CellValue
 
     /** Arguments are separated with `;`: the spreadsheet's Argentine locale uses the comma for decimals. */

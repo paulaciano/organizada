@@ -38,7 +38,11 @@ The app opens on the list of the current month's movements, newest first. Tappin
 The list can be filtered by category, payment method, class, origin and status, and shows the total of what is listed. Searching a text looks in every month. "Cargar" is always at hand, here and in the Month view.
 
 ### Month view ("Mes")
-For the selected month: income, expenses, savings and the month's result (red if negative); the status of each credit card's statement; Budget vs Real per category grouped as in the spreadsheet, with a progress bar and how much an expense went over; the USD movements apart, when there are any. Only the categories in use are shown, and the rest are under "Ver todas". Tapping a category lists its movements of that month. The Budget can be changed here, for that month or also for the following ones. While a statement due that month is missing, the screen warns that the Real is not complete yet.
+The first thing it shows is **how much of the month's budget is left to spend**, in total and per category, with what was spent, a progress bar, and by how much a category went over. Income, savings and the USD movements, when there are any, come after. Only the categories in use are shown, and the rest are under "Ver todas". Tapping a category lists its movements of that month.
+
+Each month's Budget starts from what was really paid the month before, leaving out one-off expenses, because prices keep changing. The user adjusts by hand only what needs it, such as a rent whose next amount is already known.
+
+It also shows the status of each credit card's statement. While one due that month is missing, the screen warns that the Real is not complete yet.
 
 ### Statement import ("Importar resumen")
 A clear "Importar resumen" button inside the app opens a PDF from the phone. Supported formats: **BBVA** (Mastercard and Visa) and **Mercado Pago** credit card. The app shows a preview (dates, totals, whether they match the statement's own totals, each line with its proposed category or "To review", the lines that will be ignored) and saves everything together on confirmation. Importing the same statement again never duplicates; replacing it keeps the user's corrections.

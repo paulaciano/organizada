@@ -77,11 +77,11 @@ Columns: ID · Tarjeta · Cierre · Vencimiento · Próximo cierre · Próximo v
 ### Presupuesto (for reading)
 - **Rows:** categories grouped as in Categorías, with a subtotal per group, a "Sin categoría" row (B4), and at the end the month result (B5) with its note.
 - **Columns:** a Budget/Real pair per month (B1).
-- **Budget:** editable cell highlighted in yellow, with no edit warning (A4); by default a formula that repeats the previous month (B2).
+- **Budget:** editable cell highlighted in yellow, with no edit warning (A4); by default a formula with what was paid the month before, without the Puntual movements (B2).
 - **Real:** `SUMIFS` over Movimientos by category, imputed month and currency ARS (B4).
 - **"Movimientos en dólares" block:** blank until Movimientos has a USD row. Then it lists the categories with USD movements (income, savings and expenses), "Sin categoría" if needed, and a result in USD. It has Real per month, no Budget, and is not added to the ARS totals (B6). A single formula writes the row names, so the list grows by itself.
 
-The app finds each cell by the category name in the first column and the month in the first row. A Budget cell that repeats the previous month is a formula; any other content is a value typed by the user (B3).
+The app finds each cell by the category name in the first column and the month in the first row. A Budget cell with the default formula follows the month before; any other content is a value typed by the user (B3).
 
 The Budget values are the only data the app reads from this tab; everything else is formulas the app creates and repairs if needed.
 

@@ -112,6 +112,9 @@ Enumerations:
 - **M14.** Entering a movement by hand requires an amount other than zero and a category. "¿Qué es?" (saved in Detalle) and "¿Dónde o a quién?" (saved in Comercio o destinatario) are both optional.
 - **M15.** Without a rule, the form proposes class Fijo for categories of the group Fijos and Variable for the rest.
 - **M16.** The form proposes today's date, ARS, and the payment method last used for that type of movement. In sight are the five categories used most in the movements entered by hand in the last three months, plus the one chosen; the rest are under "Ver todas". "Guardar y otro" keeps the type and the date.
+- **M17.** Saving a movement dated more than a year away from today asks for confirmation first, in case the date was a typing mistake.
+- **M18. List.** The movements list shows the ones imputed to the selected month (M6, M7), whatever their origin, from the latest date to the earliest. It starts on the current month, and the Month view shows the same selected month.
+- **M19. Filters and search.** Filters by category, payment method, class, origin and status combine: a movement is listed if it meets all of them. Searching a text looks in what it is, the merchant and the category, ignoring upper case and accents, in every month. With a filter or a search, the list shows how many movements there are and their total, separately for expenses, income and savings, and USD apart (M5).
 
 ## R — Rules
 
@@ -158,13 +161,16 @@ Enumerations:
 
 ## B — Budget and month view
 
-- **B1.** The Presupuesto tab has a Budget/Real pair of columns per month, starting with the month the spreadsheet was created, for 12 months. When a movement falls in a month without columns, the columns for it (and any gap) are added.
-- **B2.** By default a month's Budget repeats the previous month's (a formula). A value typed by the user replaces it.
-- **B3.** From the Month view the Budget of a category can be changed for that month, optionally "aplicar también a los meses siguientes", which resets the following months to repeat it.
+- **B1.** The Presupuesto tab has a Budget/Real pair of columns per month, starting with the month the spreadsheet was created, for 12 months. When a movement falls in a month without columns, the columns for it (and any gap) are added: later months get the default Budget (B2) and earlier ones start at zero. Months more than a year away from today are not added, so a mistyped date does not fill the tab with columns.
+- **B2.** By default the Budget of a category is what was really paid in it the month before (its Real), without the movements of class Puntual and never below zero. It is a formula, so it follows any later change to that month. The first month of the spreadsheet has no month before and starts at zero. Example: with 230.000 paid in Supermercado in January, February starts with a Budget of 230.000; a water heater entered as Puntual in "Hogar y jardín" does not count for February.
+- **B3.** The user can type another Budget for a category, in the spreadsheet or from the Month view, also for a month that has not started. It applies only to that month: the next one still starts from what is paid. The app also lets the user go back to the default (B2).
 - **B4.** Real = sum of the ARS movements of that category and imputed month, whatever their status. ARS movements with no category add up in a "Sin categoría" row.
-- **B5.** Month result = Ingresos − Gastos − Ahorro, with the note "Si da negativo, es lo que ese mes sale de tus ahorros o inversiones."
+- **B5.** The spreadsheet ends with the month result = Ingresos − Gastos − Ahorro, with the note "Si da negativo, es lo que ese mes sale de tus ahorros o inversiones." The app does not show it.
 - **B6.** USD movements (income, savings and expenses) are shown apart ("Movimientos en dólares": Real per category and month, no Budget), with their own result, and never added to ARS totals. This part only appears when there are USD movements, and lists only the categories that have any.
 - **B7.** The app shows the same numbers as the spreadsheet: both compute them with the same rules.
+- **B8.** The Month view starts with what is left to spend: the Budget of all the expense categories minus their Real, including expenses with no category. Then come the expense categories by group, with the ones that have a Budget or a Real other than zero in that month, and the rest under "Ver todas"; income, savings and USD movements go last. Totals always include every category.
+- **B9.** Each expense category shows how much of its Budget is left or, if the Real is higher, by how much it went over.
+- **B10.** The Budget changed in the app follows the rules of any other change: it works offline (Y1), and if the same cell was also changed in the spreadsheet before syncing, the app wins (Y4).
 
 ## Y — Sync
 

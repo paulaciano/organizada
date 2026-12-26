@@ -1,5 +1,6 @@
 package com.ladelpueblo.organizada.ui.home
 
+import androidx.lifecycle.ViewModel
 import com.ladelpueblo.organizada.data.local.CategoryRow
 import com.ladelpueblo.organizada.data.local.ChangeKind
 import com.ladelpueblo.organizada.data.local.ChangeTarget
@@ -13,6 +14,7 @@ import com.ladelpueblo.organizada.domain.Movement
 import com.ladelpueblo.organizada.domain.MovementFilter
 import com.ladelpueblo.organizada.domain.Origin
 import com.ladelpueblo.organizada.movement
+import com.ladelpueblo.organizada.stop
 import java.time.LocalDate
 import java.time.YearMonth
 import kotlinx.coroutines.Dispatchers
@@ -39,6 +41,7 @@ import org.robolectric.RuntimeEnvironment
 class HomeViewModelTest {
     private val database = openLocalDatabase(RuntimeEnvironment.getApplication())
     private val today = LocalDate.of(2027, 1, 31)
+    private val opened = mutableListOf<ViewModel>()
     private var syncs = 0
     private val january = YearMonth.from(today)
 
@@ -47,6 +50,7 @@ class HomeViewModelTest {
 
     @After
     fun tearDown() {
+        opened.stop()
         Dispatchers.resetMain()
         database.close()
     }
@@ -130,7 +134,7 @@ class HomeViewModelTest {
         assertEquals(Selection(january), closed.clearFilters())
     }
 
-    private fun viewModel() = HomeViewModel(database, { syncs++ }, today) { throw AssertionError(it) }
+    private fun viewModel() = HomeViewModel(database, { syncs++ }, today) { throw AssertionError(it) }.also { opened += it }
 
     private val pets = Category("Mascotas", CategoryGroup.VARIABLE)
     private val byHand = Category("Viajes", CategoryGroup.VARIABLE)

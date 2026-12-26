@@ -13,6 +13,7 @@ import java.util.Locale
 import kotlin.math.abs
 
 private val DATE = DateTimeFormatter.ofPattern("dd/MM/uuuu")
+private val MONTH_NAME = DateTimeFormatter.ofPattern("LLLL", Locale.forLanguageTag("es-AR"))
 private val MONTH = DateTimeFormatter.ofPattern("LLLL uuuu", Locale.forLanguageTag("es-AR"))
 
 fun symbol(currency: Currency) = if (currency == Currency.USD) "US$" else "$"
@@ -31,6 +32,9 @@ fun formatAmount(movement: Movement): String {
     val sign = if (movement.type == MovementType.INCOME && movement.cents >= 0) "+" else ""
     return sign + formatMoney(movement.cents, movement.currency)
 }
+
+/** As in `enero`. */
+fun monthName(month: YearMonth): String = month.format(MONTH_NAME)
 
 /** As in `Enero 2027`. */
 fun formatMonth(month: YearMonth): String = month.format(MONTH).replaceFirstChar { it.uppercase() }

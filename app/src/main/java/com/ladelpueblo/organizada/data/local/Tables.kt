@@ -52,7 +52,12 @@ data class Session(
 )
 
 @Entity(tableName = "categories", primaryKeys = ["name"])
-data class CategoryRow(@Embedded val category: Category, val position: Int)
+data class CategoryRow(
+    @Embedded val category: Category,
+    val position: Int,
+    /** Without a row in Presupuesto, its Budget cannot be changed. */
+    val hasBudgetRow: Boolean = true,
+)
 
 @Entity(tableName = "payment_methods", primaryKeys = ["name"])
 data class PaymentMethodRow(@Embedded val method: PaymentMethod, val position: Int)

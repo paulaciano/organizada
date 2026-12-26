@@ -1,7 +1,6 @@
 package com.ladelpueblo.organizada.ui.home
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,7 +11,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -22,7 +20,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SecondaryTabRow
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -34,6 +34,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -52,8 +53,6 @@ import com.ladelpueblo.organizada.ui.ConfirmDialog
 import com.ladelpueblo.organizada.ui.ProblemText
 import com.ladelpueblo.organizada.ui.SyncActions
 import com.ladelpueblo.organizada.ui.SyncMessages
-import com.ladelpueblo.organizada.ui.dateText
-import com.ladelpueblo.organizada.ui.formatAmount
 import com.ladelpueblo.organizada.ui.formatMoney
 import com.ladelpueblo.organizada.ui.formatMonth
 import com.ladelpueblo.organizada.ui.message
@@ -63,6 +62,9 @@ import com.ladelpueblo.organizada.ui.tryToOpen
 import java.time.LocalDate
 import java.time.YearMonth
 
+/** Kept while correcting a movement, to come back to the same place. */
+class HomeLists(val movements: LazyListState, val month: LazyListState, val category: LazyListState)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
@@ -71,8 +73,9 @@ fun HomeScreen(
     /** Null while loading. */
     list: MovementList?,
     selection: Selection,
+    month: MonthView?,
     today: LocalDate,
-    listState: LazyListState,
+    lists: HomeLists,
     onSelect: ((Selection) -> Selection) -> Unit,
     onAdd: () -> Unit,
     onEdit: (Movement) -> Unit,
@@ -84,16 +87,34 @@ fun HomeScreen(
     val browser = LocalUriHandler.current
     var linkFailed by rememberSaveable { mutableStateOf(false) }
     val select = { change: (Selection) -> Selection ->
-        listState.requestScrollToItem(0)
+        lists.movements.requestScrollToItem(0)
         onSelect(change)
     }
-    BackHandler(enabled = selection.isSearching || selection.isFiltering) {
-        select { if (it.isSearching) it.closeSearch() else it.clearFilters() }
+    val syncSection = @Composable {
+        // Always present, so screen readers announce each new message.
+        Column(
+            Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            SyncMessages(sync)
+            account.problem?.let { ProblemText(it.message) }
+            if (linkFailed) ProblemText(R.string.problem_cannot_open)
+        }
+        SyncActions(sync, onSignIn, onSync, onStartOver)
+    }
+    val isMovements = selection.tab == HomeTab.MOVEMENTS
+    val isSearching = isMovements && selection.isSearching
+    BackHandler(enabled = selection.isSearching || selection.isFiltering || !isMovements) {
+        if (isMovements) {
+            select { if (it.isSearching) it.closeSearch() else it.clearFilters() }
+        } else {
+            onSelect { it.copy(tab = HomeTab.MOVEMENTS) }
+        }
     }
     Scaffold(
         modifier = Modifier.imePadding(),
         topBar = {
-            if (selection.isSearching) {
+            if (isSearching) {
                 SearchBar(
                     text = selection.filter.text,
                     onChange = { text -> select { it.copy(filter = it.filter.copy(text = text)) } },
@@ -103,10 +124,12 @@ fun HomeScreen(
                 TopAppBar(
                     title = { Text(stringResource(R.string.app_name), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     actions = {
-                        TextButton(onClick = { select { it.copy(isSearching = true) } }) {
-                            Text(stringResource(R.string.search))
+                        if (isMovements) {
+                            TextButton(onClick = { select { it.copy(isSearching = true) } }) {
+                                Text(stringResource(R.string.search))
+                            }
                         }
-                        if (!selection.isFiltering) {
+                        if (isMovements && !selection.isFiltering) {
                             TextButton(onClick = { select { it.copy(isFiltering = true) } }) {
                                 Text(stringResource(R.string.filter))
                             }
@@ -124,78 +147,108 @@ fun HomeScreen(
         },
         bottomBar = {
             // The keyboard needs the room.
-            if (!selection.isSearching) {
-                Button(
-                    onClick = onAdd,
-                    modifier = Modifier
-                        .navigationBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 8.dp)
-                        .fillMaxWidth(),
-                ) { Text(stringResource(R.string.add_movement), style = MaterialTheme.typography.titleMedium) }
+            if (!isSearching) {
+                Column {
+                    AddButton(onAdd)
+                    Tabs(selection.tab) { tab -> onSelect { it.copy(tab = tab) } }
+                }
             }
         },
     ) { padding ->
-        LazyColumn(Modifier.padding(padding).fillMaxSize(), listState) {
-            item(key = "header") {
-                Column(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    if (!selection.isSearching) {
-                        // Always present, so screen readers announce each new message.
-                        Column(
-                            Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            SyncMessages(sync)
-                            account.problem?.let { ProblemText(it.message) }
-                            if (linkFailed) ProblemText(R.string.problem_cannot_open)
-                        }
-                        SyncActions(sync, onSignIn, onSync, onStartOver)
-                    }
-                    if (selection.isSearching || selection.isFiltering) Filters(selection, list, select)
-                    if (selection.filter.hasText) {
-                        Text(
-                            stringResource(R.string.search_every_month),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    } else {
-                        MonthSelector(selection.month) { month -> select { it.copy(month = month) } }
-                    }
-                    if (list?.isFiltered == true) Summary(list)
-                }
-            }
-            // Not before reading the spreadsheet, which may have some.
-            val isRead = sync.status != null && sync.status.problem == null
-            if (list != null && list.count == 0 && (list.hasMovements || isRead)) {
-                val message = when {
-                    !list.hasMovements -> R.string.home_empty
-                    list.isFiltered -> R.string.home_no_matches
-                    else -> R.string.home_empty_month
-                }
-                item(key = "empty") { Text(stringResource(message), Modifier.padding(16.dp)) }
-            }
-            list?.days?.forEach { (date, ofThatDay) ->
-                item(key = date.toString()) {
-                    Text(
-                        dateText(date, today),
-                        modifier = Modifier
-                            .padding(start = 16.dp, end = 16.dp, top = 16.dp)
-                            .semantics { heading() },
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                items(ofThatDay, key = { it.id }) {
-                    MovementItem(it, showsMerchant = selection.filter.hasText) { onEdit(it) }
-                }
+        when (selection.tab) {
+            HomeTab.MOVEMENTS -> MovementsContent(
+                list, selection, today, sync, lists.movements, Modifier.padding(padding), select, onEdit, syncSection,
+            )
+            HomeTab.MONTH -> MonthContent(
+                month, selection, lists.month, Modifier.padding(padding),
+                select = {
+                    lists.category.requestScrollToItem(0)
+                    select(it)
+                },
+            ) {
+                // What works well is told in the other tab.
+                if (sync.status != null && (sync.status.problem != null || sync.status.invalidRows > 0)) syncSection()
             }
         }
     }
 }
 
 @Composable
-private fun MonthSelector(month: YearMonth, onChange: (YearMonth) -> Unit) = Row(
+private fun MovementsContent(
+    list: MovementList?,
+    selection: Selection,
+    today: LocalDate,
+    sync: SyncState,
+    listState: LazyListState,
+    modifier: Modifier,
+    select: ((Selection) -> Selection) -> Unit,
+    onEdit: (Movement) -> Unit,
+    syncSection: @Composable () -> Unit,
+) {
+    LazyColumn(modifier.fillMaxSize(), listState) {
+        item(key = "header") {
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (!selection.isSearching) syncSection()
+                if (selection.isSearching || selection.isFiltering) Filters(selection, list, select)
+                if (selection.filter.hasText) {
+                    Text(
+                        stringResource(R.string.search_every_month),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    MonthSelector(selection.month) { month -> select { it.copy(month = month) } }
+                }
+                if (list?.isFiltered == true) Summary(list)
+            }
+        }
+        // Not before reading the spreadsheet, which may have some.
+        val isRead = sync.status != null && sync.status.problem == null
+        if (list != null && list.count == 0 && (list.hasMovements || isRead)) {
+            val message = when {
+                !list.hasMovements -> R.string.home_empty
+                list.isFiltered -> R.string.home_no_matches
+                else -> R.string.home_empty_month
+            }
+            item(key = "empty") { Text(stringResource(message), Modifier.padding(16.dp)) }
+        }
+        movementDays(list?.days.orEmpty(), today, showsMerchant = selection.filter.hasText, onEdit = onEdit)
+    }
+}
+
+@Composable
+internal fun AddButton(onClick: () -> Unit, modifier: Modifier = Modifier) = Button(
+    onClick = onClick,
+    modifier = modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth(),
+) { Text(stringResource(R.string.add_movement), style = MaterialTheme.typography.titleMedium) }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun Tabs(selected: HomeTab, onSelect: (HomeTab) -> Unit) = Surface(color = MaterialTheme.colorScheme.surfaceVariant) {
+    SecondaryTabRow(
+        selectedTabIndex = selected.ordinal,
+        modifier = Modifier.navigationBarsPadding(),
+        containerColor = Color.Transparent,
+        divider = {},
+    ) {
+        HomeTab.entries.forEach { tab ->
+            Tab(
+                selected = tab == selected,
+                onClick = { onSelect(tab) },
+                selectedContentColor = MaterialTheme.colorScheme.primary,
+                unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                text = {
+                    Text(stringResource(if (tab == HomeTab.MOVEMENTS) R.string.tab_movements else R.string.tab_month))
+                },
+            )
+        }
+    }
+}
+
+@Composable
+internal fun MonthSelector(month: YearMonth, onChange: (YearMonth) -> Unit) = Row(
     Modifier.fillMaxWidth(),
     verticalAlignment = Alignment.CenterVertically,
 ) {
@@ -236,40 +289,6 @@ private fun Summary(list: MovementList) = Surface(
             }
             Text(stringResource(label, formatMoney(it.cents, it.currency)))
         }
-    }
-}
-
-@Composable
-private fun MovementItem(movement: Movement, showsMerchant: Boolean, onClick: () -> Unit) {
-    val category = movement.category ?: stringResource(R.string.without_category)
-    val title = movement.detail.ifBlank { movement.merchant }.ifBlank { category }
-    val subtitle = listOf(if (showsMerchant) movement.merchant else "", category, movement.paymentMethod)
-        .filter { it.isNotBlank() && it != title }
-    Column(Modifier.clickable(onClickLabel = stringResource(R.string.entry_edit_title), onClick = onClick)) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.bodyLarge)
-                Text(
-                    subtitle.joinToString(" · "),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Text(
-                formatAmount(movement),
-                style = MaterialTheme.typography.bodyLarge,
-                color = if (movement.type == MovementType.INCOME && movement.cents > 0) {
-                    MaterialTheme.colorScheme.tertiary
-                } else {
-                    MaterialTheme.colorScheme.onSurface
-                },
-            )
-        }
-        HorizontalDivider(Modifier.padding(horizontal = 16.dp))
     }
 }
 

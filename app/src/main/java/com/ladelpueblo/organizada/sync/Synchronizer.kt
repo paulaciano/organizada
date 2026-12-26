@@ -34,6 +34,7 @@ import com.ladelpueblo.organizada.data.spreadsheet.toPaymentMethod
 import com.ladelpueblo.organizada.data.spreadsheet.toRule
 import com.ladelpueblo.organizada.domain.Movement
 import com.ladelpueblo.organizada.domain.Rule
+import com.ladelpueblo.organizada.domain.hasBudgetColumns
 import com.ladelpueblo.organizada.domain.monthOf
 import com.ladelpueblo.organizada.domain.normalize
 import java.io.IOException
@@ -48,7 +49,6 @@ import kotlinx.coroutines.sync.withLock
 enum class SyncResult { DONE, TRY_LATER }
 
 private const val ATTEMPTS = 3
-private const val MONTHS_AWAY = 12L
 
 private val syncedTabs = listOf(movementsTab, rulesTab, categoriesTab(emptyList()), paymentMethodsTab(emptyList()))
 
@@ -129,7 +129,9 @@ class Synchronizer(
                 rules.records,
                 budget.typed,
                 budget.invalid.keys,
-                categories.values.mapIndexed { position, category -> CategoryRow(category, position) },
+                categories.values.mapIndexed { position, category ->
+                    CategoryRow(category, position, hasBudgetRow = budgetSheet.rowOf(category.name) != null)
+                },
                 methods.mapIndexed { position, method -> PaymentMethodRow(method, position) },
             ),
         )
@@ -142,7 +144,7 @@ class Synchronizer(
         val waiting = pending.filter { it.target == ChangeTarget.MOVEMENT && it.kind == ChangeKind.SAVE }.mapNotNull { local(it.key) }
         val current = YearMonth.from(now())
         return (read + waiting).map { it.month }.distinct()
-            .filter { it in current.minusMonths(MONTHS_AWAY)..current.plusMonths(MONTHS_AWAY) }
+            .filter { hasBudgetColumns(it, current) }
     }
 
     private class Plan<T>(

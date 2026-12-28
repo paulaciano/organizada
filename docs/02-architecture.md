@@ -73,7 +73,7 @@ It runs when the app opens or comes back to the front, after a change, and with 
 If the answer to step 2 is lost, the next sync finds those rows by ID and updates them instead of adding them again (Y9). Failures of the connection or of Google's servers are retried later; the ones only the user can solve (access lost, spreadsheet missing, a column removed) are shown in the app.
 
 ### Statement import
-PDF → text extraction (on the phone) → format detection → parser → totals check → rule matching → preview → on confirmation, one local transaction with all lines plus the outbox entries. The PDF itself is never stored or uploaded.
+PDF → text extraction (on the phone) → format detection → parser → totals check → rule matching → search for expenses already entered by hand → preview → on confirmation, one local transaction with all lines plus the outbox entries. The PDF itself is never stored or uploaded.
 
 ## Sign-in
 Choosing the account and granting access to Drive are a single step: the app asks `AuthorizationClient` for the `drive.file` scope and gets an access token. The account's email, shown to the user, comes from the Drive API (`about.get`), so no profile scope is needed. When the app opens it asks again without showing anything; if access is still granted, the user goes straight in. A token rejected by Google is dropped from the cache and requested once more.

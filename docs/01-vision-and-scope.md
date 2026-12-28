@@ -45,10 +45,10 @@ Each month's Budget starts from what was really paid the month before, leaving o
 It also shows the status of each credit card's statement. While one due that month is missing, the screen warns that the Real is not complete yet.
 
 ### Statement import ("Importar resumen")
-A clear "Importar resumen" button inside the app opens a PDF from the phone. Supported formats: **BBVA** (Mastercard and Visa) and **Mercado Pago** credit card. The app shows a preview (dates, totals, whether they match the statement's own totals, each line with its proposed category or "To review", the lines that will be ignored) and saves everything together on confirmation. Importing the same statement again never duplicates; replacing it keeps the user's corrections.
+A clear "Importar resumen" button inside the app opens a PDF from the phone. Supported formats: **BBVA** (Mastercard and Visa) and **Mercado Pago** credit card. The app shows a preview (dates, totals, whether they match the statement's own totals, each line with its proposed category or "To review", the lines that will be ignored) and saves everything together on confirmation. The statement is the source of truth: if something does not add up, the app says so, saves it anyway and leaves the difference to review. If a purchase seems to be one already entered by hand, it asks, so it is not counted twice. Importing the same statement again never duplicates; replacing it keeps the user's corrections.
 
 ### To review ("A revisar")
-Movements the app could not categorize, or that the user flagged. Each can be categorized and marked done; the app offers to save a Rule. Several can be resolved in a row.
+A tab with the movements the app could not categorize and how many are left. Completing one also completes the others from the same merchant, if the user lets the app remember it. A purchase that mixes things can be split into several categories. "Importar resumen" is here too.
 
 ### Rules that learn
 Rules map a text (what was bought, or a merchant or person) to a category, class and usual detail. What was bought is looked at first; statement lines only have a merchant. They live in the **Reglas** tab of the spreadsheet, which comes ready with its columns and drop-down lists, so the user can add or fix rules there directly. They can also be edited in More → Rules, and the app creates new ones as the user categorizes. A new spreadsheet starts with no rules.
@@ -71,5 +71,5 @@ The app has its own colors, plum with peach accents, and follows the phone's lig
 
 ## Possible extensions (the design must not prevent them)
 
-- **Card purchases at the moment and reconciliation.** Register card purchases when they happen, imputed to the estimated due month, and use the statement to confirm matches, add what is missing and flag differences.
+- **Card purchases at the moment and reconciliation.** Register card purchases when they happen, imputed to the estimated due month, and use the statement to confirm matches and flag differences.
 - **Reports.** Monthly PDF report, spending evolution and a suggested budget for next month. Projections never use averages: they start from the last months and project upwards, never downwards.

@@ -107,8 +107,8 @@ Enumerations:
 - **M9.** Categories are never deleted, only deactivated. Inactive categories are not offered for new movements; existing movements keep them.
 - **M10.** The entry form does not offer credit cards as payment method: everything paid by credit card comes in only through its statement.
 - **M11.** Deleting a movement asks for confirmation. Correcting one keeps its ID, origin and creation time, and becomes OK if it was A revisar. Its month follows the date (M6), except for a statement line (M7). A category or payment method that is no longer offered stays available for it, and one without a payment method is assumed to be paid in cash.
-- **M12.** Changing the category or class of a movement changes neither its rule nor any other movement, unless the user ticks "Cambiar también la regla" (R7).
-- **M13.** A movement can be split into several (same date, merchant, payment method, origin and statement; the parts must add up to the original amount).
+- **M12.** Changing the category or class of a movement changes neither its rule nor any other movement, unless the user ticks "Cambiar también la regla" (R7) or completes a movement to review (V3).
+- **M13.** A movement can be split into several while correcting it. Each part has its own amount, category and detail; the date, merchant, payment method, origin and statement are the same for all, and the parts must add up to the original amount.
 - **M14.** Entering a movement by hand requires an amount other than zero and a category. "¿Qué es?" (saved in Detalle) and "¿Dónde o a quién?" (saved in Comercio o destinatario) are both optional.
 - **M15.** Without a rule, the form proposes class Fijo for categories of the group Fijos and Variable for the rest.
 - **M16.** The form proposes today's date, ARS, and the payment method last used for that type of movement. In sight are the five categories used most in the movements entered by hand in the last three months, plus the one chosen; the rest are under "Ver todas". "Guardar y otro" keeps the type and the date.
@@ -125,7 +125,7 @@ Enumerations:
 - **R5.** With no applicable rule, a statement line goes to A revisar with no category.
 - **R6.** Each time a saved movement takes its category from a rule, the rule's "times used" increases and "last used" is set to today. Previews and later edits of the movement do not count.
 - **R7. Remembering.** The form has one checkbox, which names what will be remembered: what it is, if the user typed it, otherwise where or to whom. The merchant of a movement that says what it is does not become a rule.
-  - If that text has no rule: "Recordar para la próxima", ticked for a new movement and unticked when editing one. It saves a rule with the chosen category and class.
+  - If that text has no rule: "Recordar para la próxima", ticked for a new movement and unticked when editing one, except in V3. It saves a rule with the chosen category and class.
   - If it has a rule and the user chose another category or class: "Cambiar también la regla", unticked.
   - If the rules already give the chosen category and class, or both texts are empty, there is no checkbox.
 - **R8.** Rules live in the Reglas tab. A new spreadsheet has the tab ready (headers, drop-down lists for Categoría and Clase) and no rules. Rules can be added or edited in the tab by hand or in the app; a rule typed by hand with an unknown category or class is shown in More → Rules as needing a fix and is not applied.
@@ -138,7 +138,7 @@ Enumerations:
 - **S1.** A statement is identified by card + closing date. Importing one that already exists asks "Ya importaste este resumen. ¿Lo reemplazo?".
 - **S2.** Each statement line has an import key: card + closing date + coupon or operation number + purchase date + amount, plus a sequence number when two lines share all of that.
 - **S3.** Replacing a statement keeps, for every line whose import key matches, the category, class, detail and status the user had; lines no longer present are removed; new lines are added. Movements split by the user (M13) keep their split.
-- **S4. Totals check.** The sum of the purchase lines of each block must match the statement's block total, in ARS and in USD; and previous balance + purchases + taxes + payments and adjustments must equal the current balance. If anything does not match, the preview shows the difference and nothing is saved unless the user chooses "Importar igual".
+- **S4. Totals check.** What the app read is compared with the statement's own totals, in ARS and in USD: each block of purchases with its total, and previous balance + purchases + taxes + payments and adjustments with the current balance. The statement is the source of truth, so a mismatch never prevents saving. The preview shows the difference, and saving adds it as one more movement of the statement per currency: merchant "Diferencia con el resumen", dated on the closing date, with no category and to review. That way the month adds up to what is really paid. Example: if the statement adds up to 156.500 and the app read 150.000, a movement of 6.500 is added to review.
 - **S5.** Payments of the previous statement are ignored (BBVA: `SU PAGO EN PESOS`, `SU PAGO EN USD`; Mercado Pago: "Composición del saldo del periodo anterior" and "Pagos anticipados").
 - **S6.** Lines in the taxes and charges section go to category "Impuestos y comisiones", class Variable, status OK, with the line text as merchant.
 - **S7.** The BBVA credit `CR.RG 5617 …` goes to "Impuestos y comisiones" with a negative amount.
@@ -151,6 +151,8 @@ Enumerations:
 - **S14.** The card type in the PDF (for example "Mastercard Black", "Visa Signature", Mercado Pago "Tarjeta de crédito") preselects the matching payment method with that statement format; the user can change it.
 - **S15.** Card and account numbers, addresses and tax IDs present in the PDF are never stored or logged. Only the file name is recorded.
 - **S16.** Every movement of a statement gets payment method = the card, origin Resumen, and the statement's ID.
+- **S17. Preview.** Before saving, the app shows the card, the dates, the month the statement goes to, the totals, every line with its proposed category or "A revisar", and the lines that are ignored. Categories are not corrected there but afterwards, in A revisar. Everything is saved together.
+- **S18. Entered by hand before.** If an expense entered by hand has the same amount and currency as a purchase of the statement, and its date is at most 3 days away, the preview asks whether they are the same. If they are, only the statement line stays, in the month it is paid (M7), with the category, class, detail and status of the one entered by hand, except for the class of an installment (S10). If not, both stay. Each expense entered by hand matches at most one line, the closest in date.
 
 ## P — Pending-statement notice
 
@@ -158,6 +160,12 @@ Enumerations:
 - **P2.** A card is pending when today is after its next closing date and the statement with that closing has not been imported. The Month view shows "Falta el resumen de la Mastercard (cerró el 23/12)".
 - **P3.** A month is incomplete while any active credit card has a pending statement whose due date falls in that month. The Month view then warns that its Real is not complete yet.
 - **P4.** Before a card's first statement nothing is estimated; the Month view shows "Todavía no importaste resúmenes de la Visa".
+
+## V — To review
+
+- **V1.** The "A revisar" tab lists every movement with that status, whatever its month, from the latest date to the earliest, and shows how many there are. The rows of the spreadsheet with an invalid value (Y6) are listed too, with the reason and a button to open the spreadsheet.
+- **V2.** Tapping a movement opens it in the entry form. Saving it with a category makes it OK (M11).
+- **V3.** When the movement is a statement line with no category and no rule, the box to remember it (R7) comes ticked. Saving it that way also gives the category and class to the other movements to review with no category whose merchant matches the new rule (R2, R3), and they become OK. An installment keeps its class (S10). Example: of three purchases in "Librería Sur", completing one completes the other two.
 
 ## B — Budget and month view
 

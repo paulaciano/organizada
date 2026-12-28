@@ -22,4 +22,4 @@ Credit-card statements arrive as text PDFs (not scanned). They must not leave th
 
 ## Consequences
 
-A new bank means a new parser and its synthetic fixture, nothing else. A bank changing its layout breaks only its parser, and the totals check makes the failure visible before saving.
+A new bank means a new parser and its synthetic fixture, nothing else. A bank changing its layout breaks only its parser, and the totals check makes the failure visible: the difference is left to review.

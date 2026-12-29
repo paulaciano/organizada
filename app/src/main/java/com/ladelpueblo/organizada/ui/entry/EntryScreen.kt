@@ -1,6 +1,7 @@
 package com.ladelpueblo.organizada.ui.entry
 
 import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -101,6 +102,7 @@ fun EntryScreen(
     result: SaveResult?,
     onChange: (EntryForm) -> Unit,
     onSave: (addAnother: Boolean) -> Unit,
+    onSplit: () -> Unit,
     onDelete: () -> Unit,
     onResultHandled: () -> Unit,
     onClose: () -> Unit,
@@ -113,12 +115,12 @@ fun EntryScreen(
         scope.launch { messages.showSnackbar(text) }
         Unit
     }
-    // Lying down, the keyboard leaves room for little more than the field being typed.
-    val isShort = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } < SHORT_SCREEN
+    val isShort = isShortScreen()
     val amountFocus = remember { FocusRequester() }
     val detailFocus = remember { FocusRequester() }
     var discarding by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf(false) }
+    var confirmingSplitDate by rememberSaveable { mutableStateOf(false) }
     // Whether to add another afterwards, while asking about the date.
     var confirmingDate by rememberSaveable { mutableStateOf<Boolean?>(null) }
     val save = { addAnother: Boolean -> if (entry.hasUnlikelyDate) confirmingDate = addAnother else onSave(addAnother) }
@@ -186,6 +188,11 @@ fun EntryScreen(
             }
             ClassAndCurrency(entry, onChange)
             RememberCheckbox(entry, onChange)
+            if (entry.canSplit) {
+                TextButton(onClick = { if (entry.hasUnlikelyDate) confirmingSplitDate = true else onSplit() }) {
+                    Text(stringResource(R.string.split_open))
+                }
+            }
             if (isShort) SaveButtons(entry, save)
         }
     }
@@ -200,14 +207,10 @@ fun EntryScreen(
         )
     }
     confirmingDate?.let { addAnother ->
-        ConfirmDialog(
-            question = stringResource(R.string.entry_date_question),
-            warning = stringResource(R.string.entry_date_warning, dateText(entry.date, entry.today)),
-            confirm = stringResource(R.string.entry_save),
-            dismiss = stringResource(R.string.entry_date_review),
-            onDismiss = { confirmingDate = null },
-            onConfirm = { onSave(addAnother) },
-        )
+        DateQuestion(entry, R.string.entry_save, onDismiss = { confirmingDate = null }) { onSave(addAnother) }
+    }
+    if (confirmingSplitDate) {
+        DateQuestion(entry, R.string.split_continue, onDismiss = { confirmingSplitDate = false }, onConfirm = onSplit)
     }
     if (deleting) {
         ConfirmDialog(
@@ -219,6 +222,22 @@ fun EntryScreen(
         )
     }
 }
+
+/** Lying down, the keyboard leaves room for little more than the field being typed. */
+@Composable
+fun isShortScreen(): Boolean =
+    with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } < SHORT_SCREEN
+
+/** M17 */
+@Composable
+private fun DateQuestion(entry: Entry, @StringRes confirm: Int, onDismiss: () -> Unit, onConfirm: () -> Unit) = ConfirmDialog(
+    question = stringResource(R.string.entry_date_question),
+    warning = stringResource(R.string.entry_date_warning, dateText(entry.date, entry.today)),
+    confirm = stringResource(confirm),
+    dismiss = stringResource(R.string.entry_date_review),
+    onDismiss = onDismiss,
+    onConfirm = onConfirm,
+)
 
 @Composable
 private fun SaveButtons(entry: Entry, onSave: (addAnother: Boolean) -> Unit, modifier: Modifier = Modifier) =
@@ -434,7 +453,7 @@ private fun DateField(entry: Entry, onChange: (EntryForm) -> Unit, modifier: Mod
 }
 
 @Composable
-private fun PickerField(label: String, value: String, onClick: () -> Unit) {
+fun PickerField(label: String, value: String, onClick: () -> Unit) {
     val focusManager = LocalFocusManager.current
     OutlinedCard(
         onClick = {
@@ -503,7 +522,7 @@ private fun RememberCheckbox(entry: Entry, onChange: (EntryForm) -> Unit) {
 }
 
 @Composable
-private fun SecondaryText(text: String, modifier: Modifier = Modifier) = Text(
+fun SecondaryText(text: String, modifier: Modifier = Modifier) = Text(
     text,
     modifier = modifier,
     style = MaterialTheme.typography.bodySmall,

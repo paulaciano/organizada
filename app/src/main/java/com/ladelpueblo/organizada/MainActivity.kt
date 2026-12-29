@@ -20,6 +20,9 @@ import com.ladelpueblo.organizada.data.google.PendingIntentScreen
 import com.ladelpueblo.organizada.ui.WelcomeScreen
 import com.ladelpueblo.organizada.ui.entry.EntryScreen
 import com.ladelpueblo.organizada.ui.entry.EntryViewModel
+import com.ladelpueblo.organizada.ui.entry.Split
+import com.ladelpueblo.organizada.ui.entry.SplitScreen
+import com.ladelpueblo.organizada.ui.entry.toSplitForm
 import com.ladelpueblo.organizada.ui.home.CategoryScreen
 import com.ladelpueblo.organizada.ui.home.HomeLists
 import com.ladelpueblo.organizada.ui.home.HomeScreen
@@ -75,15 +78,28 @@ class MainActivity : ComponentActivity() {
                     account !is SignInState.SignedIn -> WelcomeScreen(account, onSignIn = signIn::signIn)
                     entry.isOpen && loaded != null -> {
                         val current = entry.entry(loaded)
-                        EntryScreen(
-                            entry = current,
-                            result = entry.result,
-                            onChange = entry::change,
-                            onSave = { addAnother -> entry.save(current, addAnother) },
-                            onDelete = entry::delete,
-                            onResultHandled = entry::resultHandled,
-                            onClose = entry::close,
-                        )
+                        val split = entry.split?.let { Split(it, current) }
+                        if (split != null) {
+                            SplitScreen(
+                                split = split,
+                                result = entry.result,
+                                onChange = entry::changeSplit,
+                                onSave = { entry.save(split) },
+                                onResultHandled = entry::resultHandled,
+                                onClose = { entry.changeSplit(null) },
+                            )
+                        } else {
+                            EntryScreen(
+                                entry = current,
+                                result = entry.result,
+                                onChange = entry::change,
+                                onSave = { addAnother -> entry.save(current, addAnother) },
+                                onSplit = { entry.changeSplit(current.toSplitForm()) },
+                                onDelete = entry::delete,
+                                onResultHandled = entry::resultHandled,
+                                onClose = entry::close,
+                            )
+                        }
                     }
                     importing != ImportState.Closed -> StatementScreen(
                         state = importing,

@@ -80,6 +80,21 @@ class EntryViewModelTest {
     }
 
     @Test
+    fun tappingAgainBeforeTheScreenChanges_savesOnce() = test { viewModel ->
+        val catalog = viewModel.catalog.filterNotNull().first()
+        viewModel.change(EntryForm(amount = Amount("5200"), category = "Mascotas"))
+        val shown = viewModel.entry(catalog)
+        for (addAnother in listOf(true, false)) {
+            viewModel.save(shown, addAnother)
+            viewModel.awaitResult()
+            // The first save is over, with nothing left running that could stop the second one.
+            withTimeout(5_000) { while (syncs == 0) delay(5) }
+        }
+        delay(200)
+        assertEquals(1, movements().size)
+    }
+
+    @Test
     fun R6_usingARule_countsIt() = test { viewModel ->
         viewModel.fill(EntryForm(amount = Amount("1"), merchant = "Super Centro"))
         assertEquals(listOf(market.copy(timesUsed = 4, lastUsed = LocalDate.of(2027, 1, 5))), rules())
@@ -154,6 +169,24 @@ class EntryViewModelTest {
     }
 
     @Test
+    fun M12_M13_splitting_savesThePartsAndTouchesNoRule() = test { viewModel ->
+        val whole = movement("a").copy(merchant = "Super Centro", category = "Supermercado")
+        database.movements().save(MovementRow(whole))
+        viewModel.open(whole)
+        val entry = viewModel.entry(viewModel.catalog.filterNotNull().first())
+        val parts = listOf(SplitPart("Supermercado", Amount("5000")), SplitPart("Regalos", Amount("200")))
+        viewModel.changeSplit(SplitForm(parts))
+        viewModel.save(Split(checkNotNull(viewModel.split), entry))
+        viewModel.awaitResult()
+        assertFalse(viewModel.isOpen)
+        assertEquals(setOf("Supermercado" to 500_000L, "Regalos" to 20_000L), movements().map { it.category to it.cents }.toSet())
+        assertEquals(500_000L, movements().single { it.id == "a" }.cents)
+        assertEquals(listOf(market), rules())
+        assertEquals(2, database.movements().pendingCount().first())
+        assertEquals(1, syncs)
+    }
+
+    @Test
     fun M11_deleting_leavesTheDeletionWaiting() = test { viewModel ->
         database.movements().save(MovementRow(movement("a")))
         viewModel.open(movement("a"))
@@ -171,11 +204,13 @@ class EntryViewModelTest {
         val closed = viewModel(state)
         closed.open(movement("a"))
         closed.change(closed.form.copy(amount = Amount("52", negative = true)).withDetail("Otra cosa"))
+        closed.changeSplit(SplitForm(listOf(SplitPart("Mascotas", Amount("50")), SplitPart())))
 
         val saved = state.savedStateProvider().saveState()
         val reopened = viewModel(SavedStateHandle.createHandle(saved, null))
         assertTrue(reopened.isOpen)
         assertEquals(closed.form, reopened.form)
+        assertEquals(closed.split, reopened.split)
         assertEquals(movement("a"), reopened.entry(reopened.catalog.filterNotNull().first()).original)
 
         closed.close()

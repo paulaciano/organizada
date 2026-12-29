@@ -90,6 +90,16 @@ Tap a category to see its movements of that month and to change its budget:
 
 Tap a movement in the list to correct it and then **Guardar**, or tap **Borrar** to delete it. Deleting also removes it from the spreadsheet.
 
+### Split a purchase
+
+When a purchase mixes things of different categories, tap it and then **Dividir en varias categorías**.
+
+1. In each part, choose the category and type its amount. **¿Qué es?** is optional.
+2. If you need more than two, tap **Agregar otra parte**.
+3. The app says how much is left to share out. When the parts add up to the total, tap **Guardar**.
+
+Each part becomes a movement of its own, with the date, shop and payment method of the purchase. If it came from a card statement and you import that statement again, the parts stay as you left them. Splitting does not change what the app remembers about the shop.
+
 ## Your spreadsheet
 
 Open it from the **⋮** menu, **Abrir la planilla**.

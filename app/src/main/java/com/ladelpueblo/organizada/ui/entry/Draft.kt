@@ -8,7 +8,7 @@ import java.io.ObjectOutputStream
 import java.io.Serializable
 
 /** The open form, to find it again if Android closes the app in the background. */
-data class Draft(val form: EntryForm, val original: Movement?) : Serializable {
+data class Draft(val form: EntryForm, val original: Movement?, val split: SplitForm? = null) : Serializable {
     fun toBytes(): ByteArray = ByteArrayOutputStream().also { ObjectOutputStream(it).writeObject(this) }.toByteArray()
 
     companion object {

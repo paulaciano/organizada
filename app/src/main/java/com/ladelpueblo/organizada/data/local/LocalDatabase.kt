@@ -91,6 +91,9 @@ abstract class MovementDao {
         enqueue(PendingChange(ChangeTarget.MOVEMENT, row.movement.id, ChangeKind.SAVE))
     }
 
+    @Transaction
+    open suspend fun save(rows: List<MovementRow>) = rows.forEach { save(it) }
+
     /**
      * With the rules that the movement used, created or changed, and the [others] that change with it.
      * Those stay as they are if a sync has just brought another version from the spreadsheet.

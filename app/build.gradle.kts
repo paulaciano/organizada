@@ -54,6 +54,10 @@ dependencies {
     implementation(libs.androidx.sqlite.framework)
     implementation(libs.androidx.work.runtime)
     implementation(libs.kotlinx.coroutines.play.services)
+    implementation(libs.pdfbox.android) {
+        // Only for PDFs signed or encrypted with certificates.
+        exclude(group = "org.bouncycastle")
+    }
     implementation(libs.play.services.auth)
     ksp(libs.androidx.room.compiler)
     // The empty screen where the tests show the app's.

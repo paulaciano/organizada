@@ -18,7 +18,7 @@ Credit-card statements arrive as text PDFs (not scanned). They must not leave th
 - **Server-side or cloud parsing:** violates the privacy requirement.
 - **OCR:** unnecessary, the PDFs have a text layer; slower and less exact.
 - **Plain-text extraction without positions:** loses which column an amount is in.
-- **Android's built-in `PdfRenderer`:** renders images only, no text.
+- **Android's built-in `PdfRenderer`:** reads text only from Android 15 on.
 
 ## Consequences
 

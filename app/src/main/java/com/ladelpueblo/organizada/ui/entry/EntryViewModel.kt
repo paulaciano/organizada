@@ -123,7 +123,8 @@ class EntryViewModel(
 
     /** Saves [entry], which is what the screen was showing. */
     fun save(entry: Entry, addAnother: Boolean) {
-        if (!entry.canSave) return
+        // A second tap may come after the first one was saved and before the screen shows it.
+        if (!entry.canSave || !isOpen || entry.form != form) return
         write {
             val rules = rulesToSave(entry).map { RuleRow(it) }
             database.movements().save(
@@ -142,7 +143,7 @@ class EntryViewModel(
 
     /** No rule is used, created or changed: the parts say nothing about the merchant as a whole (M12). */
     fun save(split: Split) {
-        if (!split.canSave) return
+        if (!split.canSave || !isOpen || split.form != this.split) return
         write {
             val parts = split.toMovements({ UUID.randomUUID().toString() }, now())
             database.movements().save(parts.map(::MovementRow))

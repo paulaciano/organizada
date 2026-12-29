@@ -80,6 +80,21 @@ class EntryViewModelTest {
     }
 
     @Test
+    fun tappingAgainBeforeTheScreenChanges_savesOnce() = test { viewModel ->
+        val catalog = viewModel.catalog.filterNotNull().first()
+        viewModel.change(EntryForm(amount = Amount("5200"), category = "Mascotas"))
+        val shown = viewModel.entry(catalog)
+        for (addAnother in listOf(true, false)) {
+            viewModel.save(shown, addAnother)
+            viewModel.awaitResult()
+            // The first save is over, with nothing left running that could stop the second one.
+            withTimeout(5_000) { while (syncs == 0) delay(5) }
+        }
+        delay(200)
+        assertEquals(1, movements().size)
+    }
+
+    @Test
     fun R6_usingARule_countsIt() = test { viewModel ->
         viewModel.fill(EntryForm(amount = Amount("1"), merchant = "Super Centro"))
         assertEquals(listOf(market.copy(timesUsed = 4, lastUsed = LocalDate.of(2027, 1, 5))), rules())

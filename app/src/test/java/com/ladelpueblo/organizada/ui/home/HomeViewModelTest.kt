@@ -12,6 +12,7 @@ import com.ladelpueblo.organizada.domain.Category
 import com.ladelpueblo.organizada.domain.CategoryGroup
 import com.ladelpueblo.organizada.domain.Movement
 import com.ladelpueblo.organizada.domain.MovementFilter
+import com.ladelpueblo.organizada.domain.MovementStatus
 import com.ladelpueblo.organizada.domain.Origin
 import com.ladelpueblo.organizada.movement
 import com.ladelpueblo.organizada.stop
@@ -62,6 +63,14 @@ class HomeViewModelTest {
         val list = viewModel().listWith("a", "line")
         assertEquals(listOf(LocalDate.of(2027, 1, 5), purchase), list.days.map { it.first })
         assertFalse(list.isFiltered)
+    }
+
+    @Test
+    fun V1_movementsToReview_areListedWhateverTheirMonth() = runBlocking<Unit> {
+        save(movement("a"), movement("b").copy(status = MovementStatus.TO_REVIEW), december("c").copy(status = MovementStatus.TO_REVIEW))
+        val viewModel = viewModel()
+        val days = withTimeout(5_000) { viewModel.toReview.first { it?.size == 2 } }!!
+        assertEquals(listOf("b", "c"), days.flatMap { it.second }.map { it.id })
     }
 
     @Test

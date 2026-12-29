@@ -77,12 +77,14 @@ class EntryViewModel(
         database.sync().paymentMethods(),
         database.movements().rules(),
         database.movements().since(now().toLocalDate().minusMonths(HISTORY_MONTHS)),
-    ) { categories, methods, rules, history ->
+        database.movements().uncategorized(),
+    ) { categories, methods, rules, history, uncategorized ->
         Catalog(
             categories.map { it.category },
             methods.map { it.method },
             rules.map { it.rule },
             history.map { it.movement },
+            uncategorized.map { it.movement },
         )
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
@@ -113,7 +115,11 @@ class EntryViewModel(
         if (!entry.canSave) return
         write {
             val rules = rulesToSave(entry).map { RuleRow(it) }
-            database.movements().save(MovementRow(entry.toMovement(UUID.randomUUID().toString(), now())), rules)
+            database.movements().save(
+                MovementRow(entry.toMovement(UUID.randomUUID().toString(), now())),
+                rules,
+                entry.alsoCompleted.associateWith { entry.complete(it, now()) },
+            )
             if (addAnother) {
                 form = entry.form.next()
                 result = SaveResult.SAVED
@@ -163,7 +169,7 @@ class EntryViewModel(
         if (offer != null && entry.remembers) {
             val key = offer.rule?.key ?: normalize(offer.text)
             val current = rules[key] ?: saved(key) ?: offer.rule
-            rules[key] = offer.copy(rule = current).accept(checkNotNull(entry.category), entry.movementClass)
+            rules[key] = offer.copy(rule = current).accept(checkNotNull(entry.category), entry.classToRemember)
         }
         return rules.values.toList()
     }

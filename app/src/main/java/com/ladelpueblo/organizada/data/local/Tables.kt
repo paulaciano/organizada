@@ -65,14 +65,17 @@ data class PaymentMethodRow(@Embedded val method: PaymentMethod, val position: I
 /** What only the user can solve, or needs to know about. */
 enum class SyncProblem { ACCESS_LOST, SPREADSHEET_MISSING, SPREADSHEET_CHANGED, UNEXPECTED }
 
-/** How the last finished sync ended. [detail] says where the problem or the first invalid row is. */
+/** How the last finished sync ended. [detail] says where the problem is or, one per line, what is wrong in the invalid rows. */
 @Entity(tableName = "sync_status")
 data class SyncStatus(
     val problem: SyncProblem? = null,
     val detail: String? = null,
     val invalidRows: Int = 0,
     @PrimaryKey val id: Int = 0,
-)
+) {
+    /** For the user to correct them in the spreadsheet (Y6). */
+    val invalidRowList: List<String> get() = if (invalidRows == 0) emptyList() else detail.orEmpty().lines()
+}
 
 /** ISO text, so dates sort in the right order. */
 class DateConverters {

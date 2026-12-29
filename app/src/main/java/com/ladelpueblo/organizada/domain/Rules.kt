@@ -55,11 +55,13 @@ data class RememberOffer(
             .copy(category = category, movementClass = movementClass)
 }
 
-class RuleBook(rules: List<Rule>) {
+class RuleBook(private val all: List<Rule>) {
     // The most specific first (R3).
-    private val rules = rules.map { it.key to it }
+    private val rules = all.map { it.key to it }
         .filter { (key, _) -> key.isNotEmpty() }
         .sortedWith(compareByDescending<Pair<String, Rule>> { (key, _) -> key.count { it == ' ' } }.thenByDescending { it.first.length })
+
+    operator fun plus(rule: Rule) = RuleBook(all + rule)
 
     /** What it is goes before where or to whom (R10). */
     fun find(detail: String, merchant: String): Rule? = find(detail) ?: find(merchant)
@@ -75,12 +77,13 @@ class RuleBook(rules: List<Rule>) {
         merchant: String,
         category: String,
         movementClass: MovementClass,
-        isNew: Boolean,
+        /** Whether to suggest it when there is no rule yet. */
+        checked: Boolean,
     ): RememberOffer? {
         if (find(typedDetail, merchant)?.gives(category, movementClass) == true) return null
         val text = typedDetail.ifBlank { merchant }.trim()
         if (normalize(text).isEmpty()) return null
         val rule = find(text)
-        return RememberOffer(text, rule, checked = rule == null && isNew)
+        return RememberOffer(text, rule, checked = rule == null && checked)
     }
 }

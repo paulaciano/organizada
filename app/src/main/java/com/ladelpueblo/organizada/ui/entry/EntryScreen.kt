@@ -70,6 +70,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -492,7 +493,11 @@ private fun RememberCheckbox(entry: Entry, onChange: (EntryForm) -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Checkbox(checked = entry.remembers, onCheckedChange = null)
-            Text(text)
+            Column {
+                Text(text)
+                val others = entry.alsoCompleted.size
+                if (others > 0) SecondaryText(pluralStringResource(R.plurals.entry_also_completes, others, others))
+            }
         }
     }
 }

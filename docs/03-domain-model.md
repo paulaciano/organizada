@@ -124,7 +124,7 @@ Enumerations:
 - **R4.** A rule with an empty category sends a statement line to A revisar, with the rule's usual detail as suggested detail. In the entry form the user chooses the category.
 - **R5.** With no applicable rule, a statement line goes to A revisar with no category.
 - **R6.** Each time a saved movement takes its category from a rule, the rule's "times used" increases and "last used" is set to today. Previews and later edits of the movement do not count.
-- **R7. Remembering.** The form has one checkbox, which names what will be remembered: what it is, if the user typed it, otherwise where or to whom. The merchant of a movement that says what it is does not become a rule.
+- **R7. Remembering.** The form has one checkbox, which names what will be remembered: what it is, if the user typed it, otherwise where or to whom. The merchant of a movement that says what it is does not become a rule, except for statement lines, which are always remembered by their merchant, already normalized (R1, R10).
   - If that text has no rule: "Recordar para la próxima", ticked for a new movement and unticked when editing one, except in V3. It saves a rule with the chosen category and class.
   - If it has a rule and the user chose another category or class: "Cambiar también la regla", unticked.
   - If the rules already give the chosen category and class, or both texts are empty, there is no checkbox.
@@ -165,7 +165,7 @@ Enumerations:
 
 - **V1.** The "A revisar" tab lists every movement with that status, whatever its month, from the latest date to the earliest, and shows how many there are. The rows of the spreadsheet with an invalid value (Y6) are listed too, with the reason and a button to open the spreadsheet.
 - **V2.** Tapping a movement opens it in the entry form. Saving it with a category makes it OK (M11).
-- **V3.** When the movement is a statement line with no category and no rule, the box to remember it (R7) comes ticked. Saving it that way also gives the category and class to the other movements to review with no category whose merchant matches the new rule (R2, R3), and they become OK. An installment keeps its class (S10). Example: of three purchases in "Librería Sur", completing one completes the other two.
+- **V3.** When the movement is a statement line with no category and no rule, the box to remember it (R7) comes ticked. Saving it that way also gives the category and class to the other movements to review with no category whose merchant matches the new rule (R2, R3), and they become OK. An installment keeps its class (S10), and the rule gets the usual class of the category instead (M15). Example: of three purchases in "Librería Sur", completing one completes the other two.
 
 ## B — Budget and month view
 

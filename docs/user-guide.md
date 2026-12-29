@@ -45,6 +45,14 @@ The app opens on the movements of the current month, with the latest first. The 
 
 With a search or a filter, the app also shows how many movements there are and how much they add up to.
 
+## Complete what needs review
+
+The **A revisar** tab lists the movements the app could not categorize, from every month, and its number says how many there are. Tap one, choose its category and tap **Guardar**.
+
+If the box **Recordar “…” para la próxima** stays ticked, the app remembers the shop. It also completes the other movements from the same shop that are waiting there, and says how many.
+
+The rows of your spreadsheet with something the app does not understand are listed too, with what is wrong in each one. Correct them in the spreadsheet: **Abrir la planilla** takes you there.
+
 ## See how the month is going
 
 The **Mes** tab starts with how much of your budget is left to spend, or by how much you went over. Then each category shows the same, with what you spent. Income, savings and movements in dollars come last.
@@ -65,7 +73,7 @@ Tap a movement in the list to correct it and then **Guardar**, or tap **Borrar**
 Open it from the **⋮** menu, **Abrir la planilla**.
 
 - **Presupuesto:** what you planned and what you really paid, per category and month. Each month starts with what you really paid the month before, leaving out the movements of class **Puntual**. To change it, write in the yellow cells; if you clear a cell, the app fills it in again. Movements in dollars appear apart.
-- **Movimientos:** all your movements. You can correct them or add rows here: only the date and the amount are required. A row without a payment method is taken as paid in cash, and one without a category counts as an expense in "Sin categoría". Income and savings need their category: without it, the app tells you and does not count them.
+- **Movimientos:** all your movements. You can correct them or add rows here: only the date and the amount are required. A row without a payment method is taken as paid in cash, and one without a category counts as an expense in "Sin categoría". Income and savings need their category: without it, the row appears in **A revisar** and is not counted.
 - **Categorías:** do not change the names here yet: Presupuesto would not follow the change. Managing categories is a coming [stage](07-roadmap.md).
 - **Reglas:** what the app remembers. You can add, change or delete rows.
 
@@ -79,7 +87,6 @@ The app uploads your changes by itself when there is a connection, and reads you
 |---|---|
 | Todo sincronizado | Nothing: the app and the spreadsheet match. |
 | … cambios sin subir | Nothing: they are uploaded when there is a connection. |
-| Hay … filas de la planilla con datos que la app no entiende | Correct that row in the spreadsheet. |
 | Falta una parte de la planilla que la app necesita | Put the tab or column back with the same name and sync. |
 | Organizada ya no tiene permiso para usar tu planilla | Tap **Volver a entrar**. |
 | Tu planilla está en la papelera de Drive o fue borrada | Restore it in Drive and tap **Ya la recuperé**, or tap **Empezar con una nueva**, which starts empty. |

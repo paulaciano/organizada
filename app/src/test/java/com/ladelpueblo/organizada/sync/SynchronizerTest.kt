@@ -218,7 +218,7 @@ class SynchronizerTest {
         }
         sync()
         assertEquals(emptySet<String>(), localIds())
-        assertEquals(SyncStatus(invalidRows = 2, detail = "Movimientos, fila 2, Categoría"), status())
+        assertEquals(SyncStatus(invalidRows = 2, detail = "Movimientos, fila 2: falta Categoría\nMovimientos, fila 3: falta Categoría"), status())
     }
 
     @Test
@@ -305,8 +305,24 @@ class SynchronizerTest {
         val before = sheets.movements.map { it.toMap() }
         sync()
         assertEquals(setOf("bien"), localIds())
-        assertEquals(SyncStatus(invalidRows = 6, detail = "Movimientos, fila 3, Categoría"), status())
+        val reported = listOf(
+            "Movimientos, fila 3: Categoría “No existe”",
+            "Movimientos, fila 4: Medio de pago “Trueque”",
+            "Movimientos, fila 5: Monto “mil”",
+            "Movimientos, fila 6: Fecha “ayer”",
+            "Movimientos, fila 7: Fecha “20270105”",
+            "Movimientos, fila 8: Moneda “EUR”",
+        )
+        assertEquals(reported, status()?.invalidRowList)
         assertEquals(before, sheets.movements.map { it.toMap() })
+    }
+
+    @Test
+    fun Y6_longInvalidValue_takesUpASingleLine() = test {
+        sheets.add(movement("mal"))
+        sheets.row("mal")["Categoría"] = "No\nexiste " + "x".repeat(100)
+        sync()
+        assertEquals(listOf("Movimientos, fila 2: Categoría “No existe ${"x".repeat(30)}”"), status()?.invalidRowList)
     }
 
     @Test
@@ -463,7 +479,8 @@ class SynchronizerTest {
         sheets.rules += mutableMapOf("Patrón" to "1810", "Categoría" to "Salidas")
         sync()
         assertEquals(emptySet<Rule>(), rules())
-        assertEquals(SyncStatus(invalidRows = 3, detail = "Reglas, fila 2, Categoría"), status())
+        assertEquals(3, status()?.invalidRows)
+        assertEquals("Reglas, fila 2: Categoría “No existe”", status()?.invalidRowList?.first())
     }
 
     @Test

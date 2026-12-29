@@ -18,10 +18,6 @@
         <item quantity="one">%1$d cambio sin subir</item>
         <item quantity="other">%1$d cambios sin subir</item>
     </plurals>
-    <plurals name="sync_invalid_rows">
-        <item quantity="one">Hay %1$d fila de la planilla con un dato que la app no entiende: %2$s.</item>
-        <item quantity="other">Hay %1$d filas de la planilla con datos que la app no entiende. La primera: %2$s.</item>
-    </plurals>
     <string name="sync_now">Sincronizar ahora</string>
     <string name="sync_access_lost">Organizada ya no tiene permiso para usar tu planilla. Volvé a entrar para seguir sincronizando.</string>
     <string name="sync_sign_in_again">Volver a entrar</string>
@@ -59,6 +55,10 @@
     <string name="home_no_matches">Ningún movimiento coincide.</string>
     <string name="tab_movements">Movimientos</string>
     <string name="tab_month">Mes</string>
+    <string name="tab_review">A revisar</string>
+    <string name="tab_review_count">A revisar (%1$d)</string>
+    <string name="review_empty">No hay nada para revisar.</string>
+    <string name="review_in_spreadsheet">Datos que la app no entiende en tu planilla</string>
     <string name="month_left">Te queda para gastar</string>
     <string name="month_over">Te pasaste del presupuesto</string>
     <string name="month_spent">Gastaste %1$s de %2$s presupuestados</string>
@@ -120,6 +120,10 @@
     <string name="entry_more">Cambiar clase o moneda</string>
     <string name="entry_hide_more">Ocultar</string>
     <string name="entry_remember">Recordar “%1$s” para la próxima</string>
+    <plurals name="entry_also_completes">
+        <item quantity="one">También completa otro que está a revisar.</item>
+        <item quantity="other">También completa otros %1$d que están a revisar.</item>
+    </plurals>
     <string name="entry_change_rule">Cambiar también la regla “%1$s”</string>
     <string name="entry_save">Guardar</string>
     <string name="entry_save_and_add">Guardar y otro</string>

@@ -345,6 +345,86 @@ class EntryFormTest {
     private fun catalog(history: List<Movement> = emptyList()) =
         Catalog(defaultCategories, defaultPaymentMethods, listOf(pets, market), history)
 
+    private fun line(id: String, merchant: String = "Librería Sur") = movement(id).copy(
+        category = null, detail = "", merchant = merchant, origin = Origin.STATEMENT, status = MovementStatus.TO_REVIEW,
+        paymentMethod = "Visa",
+    )
+
+    /** [line] being completed with [category], among [others] to review. */
+    private fun completing(
+        line: Movement,
+        category: String,
+        others: List<Movement> = emptyList(),
+        rules: List<Rule> = emptyList(),
+        change: (EntryForm) -> EntryForm = { it },
+    ) = Entry(
+        change(line.toForm().withCategory(category)),
+        Catalog(defaultCategories, defaultPaymentMethods, rules, uncategorized = others + line),
+        today,
+        line,
+    )
+
+    @Test
+    fun V3_completingALine_alsoCompletesTheOthersOfItsMerchant() {
+        val others = listOf(line("b", "MERPAGO*LIBRERIA SUR"), line("c", "Otra librería"), line("d", "LIBRERIA SUR 387"))
+        val entry = completing(line("a"), "Educación y libros", others)
+        assertTrue(entry.remembers)
+        assertEquals(listOf("b", "d"), entry.alsoCompleted.map { it.id })
+        val now = LocalDateTime.of(2027, 1, 5, 10, 0)
+        val expected = others[0].copy(category = "Educación y libros", status = MovementStatus.OK, modified = now)
+        assertEquals(expected, entry.complete(others[0], now))
+    }
+
+    @Test
+    fun V3_untickingTheBox_completesOnlyThatLine() {
+        val entry = completing(line("a"), "Educación y libros", listOf(line("b"))) { it.copy(remember = false) }
+        assertEquals(emptyList<Movement>(), entry.alsoCompleted)
+    }
+
+    @Test
+    fun V3_lineWithAMoreSpecificRule_isLeftToReview() {
+        val rules = listOf(Rule("librería sur centro", null, null))
+        val others = listOf(line("b", "Librería Sur Centro"), line("c"))
+        assertEquals(listOf("c"), completing(line("a"), "Regalos", others, rules).alsoCompleted.map { it.id })
+    }
+
+    @Test
+    fun V3_merchantWithARuleThatAlwaysAsks_isNotRememberedByItself() {
+        val entry = completing(line("a"), "Regalos", listOf(line("b")), listOf(Rule("librería sur", null, null)))
+        assertFalse(entry.remembers)
+        assertEquals(emptyList<Movement>(), entry.alsoCompleted)
+    }
+
+    @Test
+    fun V3_S10_installments_keepTheirClassAndDoNotPassItOn() {
+        fun installment(id: String) = line(id).copy(movementClass = MovementClass.INSTALLMENT, installment = "1 de 3")
+        val entry = completing(installment("a"), "Salud", listOf(line("b"), installment("c")))
+        assertEquals(MovementClass.INSTALLMENT, entry.movementClass)
+        assertEquals(MovementClass.FIXED, entry.classToRemember)
+        val classes = entry.alsoCompleted.map { entry.complete(it, LocalDateTime.MIN).movementClass }
+        assertEquals(listOf(MovementClass.FIXED, MovementClass.INSTALLMENT), classes)
+    }
+
+    @Test
+    fun R7_statementLine_isRememberedByItsMerchant() {
+        val line = line("a", "MERPAGO*LIBRERIA SUR 387")
+        val entry = completing(line, "Regalos") { it.withDetail("Cuaderno").withCategory("Regalos") }
+        assertEquals("libreria sur", entry.offer?.text)
+    }
+
+    @Test
+    fun R7_correctingALineAlreadyCategorized_doesNotTickTheBox() {
+        val categorized = line("a").copy(category = "Regalos", status = MovementStatus.OK)
+        assertFalse(completing(categorized, "Salidas", listOf(line("b"))).remembers)
+    }
+
+    @Test
+    fun M15_movementWithoutACategory_takesTheClassOfTheOneChosen() {
+        assertEquals(MovementClass.FIXED, completing(line("a"), "Salud").movementClass)
+        val oneOff = line("a").copy(movementClass = MovementClass.ONE_OFF)
+        assertEquals(MovementClass.ONE_OFF, completing(oneOff, "Salud").movementClass)
+    }
+
     private fun entry(form: EntryForm, catalog: Catalog = catalog(), original: Movement? = null) =
         Entry(form, catalog, today, original)
 }

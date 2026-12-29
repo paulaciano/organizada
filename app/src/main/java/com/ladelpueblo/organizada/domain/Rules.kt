@@ -19,7 +19,7 @@ data class Rule(
     fun gives(category: String?, movementClass: MovementClass) =
         this.category == category && (this.movementClass ?: movementClass) == movementClass
 
-    fun usedOn(day: LocalDate) = copy(timesUsed = timesUsed + 1, lastUsed = day)
+    fun usedOn(day: LocalDate, times: Int = 1) = copy(timesUsed = timesUsed + times, lastUsed = day)
 }
 
 private val ACCENTS = Regex("\\p{Mn}+")

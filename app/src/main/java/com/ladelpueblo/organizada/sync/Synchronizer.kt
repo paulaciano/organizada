@@ -13,6 +13,7 @@ import com.ladelpueblo.organizada.data.local.Session
 import com.ladelpueblo.organizada.data.local.SheetContent
 import com.ladelpueblo.organizada.data.local.SyncProblem
 import com.ladelpueblo.organizada.data.local.SyncStatus
+import com.ladelpueblo.organizada.data.spreadsheet.Cells
 import com.ladelpueblo.organizada.data.spreadsheet.InvalidCellException
 import com.ladelpueblo.organizada.data.spreadsheet.MissingPartException
 import com.ladelpueblo.organizada.data.spreadsheet.RowChange
@@ -26,14 +27,15 @@ import com.ladelpueblo.organizada.data.spreadsheet.movementsTab
 import com.ladelpueblo.organizada.data.spreadsheet.paymentMethodsTab
 import com.ladelpueblo.organizada.data.spreadsheet.planBudget
 import com.ladelpueblo.organizada.data.spreadsheet.rulesTab
+import com.ladelpueblo.organizada.data.spreadsheet.statementsTab
 import com.ladelpueblo.organizada.data.spreadsheet.text
 import com.ladelpueblo.organizada.data.spreadsheet.toCategory
 import com.ladelpueblo.organizada.data.spreadsheet.toCells
 import com.ladelpueblo.organizada.data.spreadsheet.toMovement
 import com.ladelpueblo.organizada.data.spreadsheet.toPaymentMethod
 import com.ladelpueblo.organizada.data.spreadsheet.toRule
+import com.ladelpueblo.organizada.data.spreadsheet.toStatement
 import com.ladelpueblo.organizada.domain.Movement
-import com.ladelpueblo.organizada.domain.Rule
 import com.ladelpueblo.organizada.domain.hasBudgetColumns
 import com.ladelpueblo.organizada.domain.monthOf
 import com.ladelpueblo.organizada.domain.normalize
@@ -52,7 +54,7 @@ private const val ATTEMPTS = 3
 private const val MAX_VALUE = 40
 private val LINE_BREAKS = Regex("\\s+")
 
-private val syncedTabs = listOf(movementsTab, rulesTab, categoriesTab(emptyList()), paymentMethodsTab(emptyList()))
+private val syncedTabs = listOf(movementsTab, rulesTab, statementsTab, categoriesTab(emptyList()), paymentMethodsTab(emptyList()))
 
 /** Uploads the waiting changes and brings what changed in the spreadsheet (02-architecture.md). */
 class Synchronizer(
@@ -93,7 +95,7 @@ class Synchronizer(
     /** Null, with nothing written, if the spreadsheet changed since it was read. */
     private suspend fun trySync(token: String, session: Session): SyncStatus? {
         if (!sheets.exists(token, session.spreadsheetId)) return SyncStatus(SyncProblem.SPREADSHEET_MISSING)
-        val (movementRows, ruleRows, categoryRows, methodRows) = sheets.read(token, session.spreadsheetId, syncedTabs)
+        val (movementRows, ruleRows, statementRows, categoryRows, methodRows) = sheets.read(token, session.spreadsheetId, syncedTabs)
         val invalid = mutableListOf<String>()
         val categories = categoryRows.parse(invalid) { row -> row.toCategory() }.associateBy { it.name }
         val methods = methodRows.parse(invalid) { row -> row.toPaymentMethod() }
@@ -101,9 +103,21 @@ class Synchronizer(
         val movements = planMovements(movementRows, pending.filter { it.target == ChangeTarget.MOVEMENT }) { row, id ->
             row.toMovement(id, categories, methods, now())
         }
-        val rules = planRules(ruleRows, pending.filter { it.target == ChangeTarget.RULE }) { it.toRule(categories) }
-        val changes = listOf(TabChanges(movementRows, movements.changes), TabChanges(ruleRows, rules.changes))
-            .filter { it.rows.isNotEmpty() }
+        val rules = planByKey(
+            ruleRows,
+            waiting = pending.filter { it.target == ChangeTarget.RULE }.associate { it.key to localRule(it.key)?.toCells() },
+            keyOf = { normalize(it.text("Patrón").orEmpty()) },
+        ) { it.toRule(categories) }
+        val statements = planByKey(
+            statementRows,
+            waiting = pending.filter { it.target == ChangeTarget.STATEMENT }.associate { it.key to localStatement(it.key)?.toCells() },
+            keyOf = { it.text("ID").orEmpty() },
+        ) { it.toStatement(now()) }
+        val changes = listOf(
+            TabChanges(movementRows, movements.changes),
+            TabChanges(ruleRows, rules.changes),
+            TabChanges(statementRows, statements.changes),
+        ).filter { it.rows.isNotEmpty() }
         val budgetSheet = sheets.readBudget(token, session.spreadsheetId)
         val waitingBudgets = pending.filter { it.target == ChangeTarget.BUDGET }.associate { change ->
             change.key to database.budgets().byKey(change.key)?.budget?.cents
@@ -117,8 +131,8 @@ class Synchronizer(
         )
         if (changes.isNotEmpty() || !budget.changes.isEmpty) {
             // Changes go by row number: if someone just sorted the rows, they would land on another movement (Y3).
-            val latest = sheets.read(token, session.spreadsheetId, listOf(movementsTab, rulesTab))
-            if (latest != listOf(movementRows, ruleRows)) return null
+            val latest = sheets.read(token, session.spreadsheetId, listOf(movementsTab, rulesTab, statementsTab))
+            if (latest != listOf(movementRows, ruleRows, statementRows)) return null
             if (!budget.changes.isEmpty && sheets.readBudget(token, session.spreadsheetId) != budgetSheet) return null
             // The waiting changes may already be of another account. Nothing of this sync is saved then.
             if (database.session().current() != session) return SyncStatus()
@@ -133,13 +147,14 @@ class Synchronizer(
                 rules.records,
                 budget.typed,
                 budget.invalid.keys,
+                statements.records,
                 categories.values.mapIndexed { position, category ->
                     CategoryRow(category, position, hasBudgetRow = budgetSheet.rowOf(category.name) != null)
                 },
                 methods.mapIndexed { position, method -> PaymentMethodRow(method, position) },
             ),
         )
-        invalid += movements.invalid + rules.invalid + budget.invalid.values
+        invalid += movements.invalid + rules.invalid + statements.invalid + budget.invalid.values
         return SyncStatus(invalidRows = invalid.size, detail = invalid.joinToString("\n").ifEmpty { null })
     }
 
@@ -198,33 +213,36 @@ class Synchronizer(
         return Plan(changes, movements, invalid, invalidIds)
     }
 
-    private suspend fun planRules(
+    /** Rules and statements, which the phone never deletes. [waiting] has the cells of the ones to upload. */
+    private fun <T> planByKey(
         tab: SheetTab,
-        pending: List<PendingChange>,
-        parse: (SheetRow) -> Rule,
-    ): Plan<Rule> {
-        val waiting = pending.map { it.key }.toSet()
+        waiting: Map<String, Cells?>,
+        keyOf: (SheetRow) -> String,
+        parse: (SheetRow) -> T,
+    ): Plan<T> {
         val changes = mutableListOf<RowChange>()
-        val rules = mutableListOf<Rule>()
+        val records = mutableListOf<T>()
         val invalid = mutableListOf<String>()
         val seen = mutableSetOf<String>()
         for (row in tab.rows) {
-            val key = normalize(row.text("Patrón").orEmpty())
-            // Of two rows for the same pattern, the first one counts (R9).
+            val key = keyOf(row)
+            // Of two rows with the same key, the first one counts (R9).
             if (key.isNotEmpty() && !seen.add(key)) continue
             if (key in waiting) {
-                localRule(key)?.let { changes += RowChange.Update(row.index, it.toCells()) }
+                waiting[key]?.let { changes += RowChange.Update(row.index, it) }
                 continue
             }
             try {
-                rules += parse(row)
+                records += parse(row)
             } catch (e: InvalidCellException) {
                 invalid += describe(tab, row, e)
             }
         }
-        (waiting - seen).mapNotNull { localRule(it) }.mapTo(changes) { RowChange.Append(it.toCells()) }
-        return Plan(changes, rules, invalid)
+        (waiting - seen).values.filterNotNull().mapTo(changes) { RowChange.Append(it) }
+        return Plan(changes, records, invalid)
     }
+
+    private suspend fun localStatement(id: String) = database.movements().statementById(id)?.statement
 
     private suspend fun localRule(key: String) = database.movements().ruleByKey(key)?.rule
 

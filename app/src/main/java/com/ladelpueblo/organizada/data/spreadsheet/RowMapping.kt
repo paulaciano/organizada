@@ -15,6 +15,7 @@ import com.ladelpueblo.organizada.domain.Rule
 import com.ladelpueblo.organizada.domain.StatementFormat
 import com.ladelpueblo.organizada.domain.cash
 import com.ladelpueblo.organizada.domain.defaultClass
+import com.ladelpueblo.organizada.domain.statement.ImportedStatement
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.LocalDateTime
@@ -118,6 +119,39 @@ fun SheetRow.toRule(categories: Map<String, Category>): Rule {
     )
     if (rule.key.isEmpty()) throw InvalidCellException("Patrón")
     return rule
+}
+
+fun ImportedStatement.toCells(): Cells = mapOf(
+    "ID" to id,
+    "Tarjeta" to card,
+    "Cierre" to serialDate(closing),
+    "Vencimiento" to serialDate(due),
+    "Próximo cierre" to nextClosing?.let(::serialDate),
+    "Próximo vencimiento" to nextDue?.let(::serialDate),
+    "Total ARS" to centsArs / 100.0,
+    "Total USD" to centsUsd / 100.0,
+    "Cantidad de movimientos" to lineCount,
+    "Importado el" to serialDateTime(importedAt),
+    "Nombre del archivo" to fileName.ifEmpty { null },
+)
+
+fun SheetRow.toStatement(now: LocalDateTime): ImportedStatement {
+    fun required(column: String) = text(column) ?: throw InvalidCellException(column)
+    fun date(column: String) = dateTime(column)?.toLocalDate()
+    fun total(column: String) = if (cells[column] == null) 0 else cents(column)
+    return ImportedStatement(
+        id = required("ID"),
+        card = required("Tarjeta"),
+        closing = date("Cierre") ?: throw InvalidCellException("Cierre"),
+        due = date("Vencimiento") ?: throw InvalidCellException("Vencimiento"),
+        nextClosing = date("Próximo cierre"),
+        nextDue = date("Próximo vencimiento"),
+        centsArs = total("Total ARS"),
+        centsUsd = total("Total USD"),
+        lineCount = (cells["Cantidad de movimientos"] as? Number)?.toInt() ?: 0,
+        importedAt = dateTime("Importado el") ?: now,
+        fileName = text("Nombre del archivo").orEmpty(),
+    )
 }
 
 fun SheetRow.toCategory(): Category? {

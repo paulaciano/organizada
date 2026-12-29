@@ -26,7 +26,7 @@ If the date is more than a year away, the app asks before saving, in case it was
 
 **Dollars.** Tap **Cambiar clase o moneda** and choose **Dólares**. The amount stays in dollars: it is never converted or added to the totals in pesos.
 
-**Credit cards.** They are not offered as a payment method, because those expenses come from the card's statement. Importing statements is a coming [stage](07-roadmap.md).
+**Credit cards.** They are not offered as a payment method, because those expenses come from the card's statement: see [Import a card statement](#import-a-card-statement).
 
 ## Let the app remember
 
@@ -44,6 +44,28 @@ The app opens on the movements of the current month, with the latest first. The 
 - **Filtrar** shows only the movements of a category, payment method, class, origin or status. You can combine them, also with a search. **Quitar filtros** shows everything again.
 
 With a search or a filter, the app also shows how many movements there are and how much they add up to.
+
+## Import a card statement
+
+The app reads the PDF statements of BBVA (Visa and Mastercard) and of the Mercado Pago card. Download the statement to your phone and, in the **A revisar** tab, tap **Importar resumen** and choose it.
+
+Before saving, the app shows what it read:
+
+- **The card.** If it is not the right one, tap it to choose another.
+- **The month.** The whole statement counts in the month it is due, which is when you pay it.
+- **The total.** If something could not be read, the app says how much is missing and adds it as **Diferencia con el resumen**, so the month still adds up to what you pay.
+- **Every movement**, with its category. The ones without one are left in **A revisar** to complete later.
+
+If you had already entered one of the purchases by hand, the app asks **¿Es el mismo gasto?** With **Sí, es el mismo**, only the card's one stays, with the category and the detail you had chosen.
+
+Tap **Guardar** to save everything together. If you import the same statement again, the app asks before replacing it, and keeps what you had completed.
+
+| Message | What to do |
+|---|---|
+| El PDF tiene contraseña | Save a copy without a password and choose it. |
+| Este archivo no es un resumen que la app conozca | Check that it is the statement of one of those cards. |
+| Es un resumen de un banco que la app conoce, pero no encontró las fechas o los totales | Download it again. If it still happens, the bank has changed the design of its statement. |
+| El archivo no es un PDF o está dañado | Download it again. |
 
 ## Complete what needs review
 
@@ -76,6 +98,7 @@ Open it from the **⋮** menu, **Abrir la planilla**.
 - **Movimientos:** all your movements. You can correct them or add rows here: only the date and the amount are required. A row without a payment method is taken as paid in cash, and one without a category counts as an expense in "Sin categoría". Income and savings need their category: without it, the row appears in **A revisar** and is not counted.
 - **Categorías:** do not change the names here yet: Presupuesto would not follow the change. Managing categories is a coming [stage](07-roadmap.md).
 - **Reglas:** what the app remembers. You can add, change or delete rows.
+- **Resúmenes:** the statements you imported, with their dates and totals.
 
 Google Sheets shows a warning before you change most of the other cells. You can accept it, but do not rename the tabs or the columns: the app needs them.
 

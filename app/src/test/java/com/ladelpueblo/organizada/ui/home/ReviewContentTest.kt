@@ -22,11 +22,12 @@ class ReviewContentTest {
 
     private val edited = mutableListOf<Movement>()
     private var opened = 0
+    private var imports = 0
 
     private fun show(movements: List<Movement>, invalidRows: List<String>) = compose.setContent {
         ReviewContent(
             movements.groupBy { it.date }.toList(), invalidRows, LocalDate.of(2027, 1, 5), rememberLazyListState(),
-            Modifier, { edited += it }, { opened++ }, {},
+            Modifier, { edited += it }, { opened++ }, { imports++ }, {},
         )
     }
 
@@ -46,5 +47,7 @@ class ReviewContentTest {
     fun V1_nothingToReview_isTold() {
         show(emptyList(), emptyList())
         compose.onNodeWithText("No hay nada para revisar.").assertIsDisplayed()
+        compose.onNodeWithText("Importar resumen").performClick()
+        assertEquals(1, imports)
     }
 }

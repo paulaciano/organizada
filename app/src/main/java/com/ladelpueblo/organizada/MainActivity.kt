@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
 import androidx.activity.result.contract.ActivityResultContracts.StartIntentSenderForResult
 import androidx.activity.viewModels
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -25,6 +26,9 @@ import com.ladelpueblo.organizada.ui.home.HomeScreen
 import com.ladelpueblo.organizada.ui.home.HomeViewModel
 import com.ladelpueblo.organizada.ui.signin.SignInState
 import com.ladelpueblo.organizada.ui.signin.SignInViewModel
+import com.ladelpueblo.organizada.ui.statement.ImportState
+import com.ladelpueblo.organizada.ui.statement.StatementScreen
+import com.ladelpueblo.organizada.ui.statement.StatementViewModel
 import com.ladelpueblo.organizada.ui.theme.OrganizadaTheme
 import java.time.LocalDate
 import kotlinx.coroutines.launch
@@ -32,6 +36,7 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
     private val signIn: SignInViewModel by viewModels { SignInViewModel.Factory }
     private val entry: EntryViewModel by viewModels { EntryViewModel.Factory }
+    private val statement: StatementViewModel by viewModels { StatementViewModel.Factory }
     private val home: HomeViewModel by viewModels { HomeViewModel.Factory }
 
     // The app may stay open in the background overnight.
@@ -41,6 +46,10 @@ class MainActivity : ComponentActivity() {
         signIn.onConsentResult(it.data)
     }
 
+    private val statementPicker = registerForActivityResult(OpenDocument()) { uri ->
+        uri?.let(statement::open)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -48,6 +57,8 @@ class MainActivity : ComponentActivity() {
         setContent {
             val state by signIn.state.collectAsState()
             val sync by signIn.sync.collectAsState()
+            val importing by statement.state.collectAsState()
+            val pickStatement = { statementPicker.launch(arrayOf("application/pdf")) }
             OrganizadaTheme {
                 val catalog by entry.catalog.collectAsState()
                 val list by home.list.collectAsState()
@@ -74,6 +85,15 @@ class MainActivity : ComponentActivity() {
                             onClose = entry::close,
                         )
                     }
+                    importing != ImportState.Closed -> StatementScreen(
+                        state = importing,
+                        saveFailed = statement.saveFailed,
+                        onChooseCard = statement::chooseCard,
+                        onAnswer = statement::answer,
+                        onSave = statement::save,
+                        onPickAnother = pickStatement,
+                        onClose = statement::close,
+                    )
                     openCategory != null -> CategoryScreen(
                         name = openCategory,
                         month = month,
@@ -97,6 +117,7 @@ class MainActivity : ComponentActivity() {
                         onSelect = home::select,
                         onAdd = { entry.open() },
                         onEdit = { entry.open(it) },
+                        onImport = pickStatement,
                         onSignIn = signIn::signIn,
                         onSignOut = {
                             home.reset()

@@ -91,6 +91,7 @@ fun HomeScreen(
     onSelect: ((Selection) -> Selection) -> Unit,
     onAdd: () -> Unit,
     onEdit: (Movement) -> Unit,
+    onImport: () -> Unit,
     onSignIn: () -> Unit,
     onSignOut: () -> Unit,
     onSync: () -> Unit,
@@ -184,7 +185,7 @@ fun HomeScreen(
                 if (sync.status?.problem != null) syncSection()
             }
             HomeTab.REVIEW -> ReviewContent(
-                toReview, invalidRows, today, lists.review, Modifier.padding(padding), onEdit, openSpreadsheet,
+                toReview, invalidRows, today, lists.review, Modifier.padding(padding), onEdit, openSpreadsheet, onImport,
             ) {
                 if (sync.status?.problem != null || linkFailed) syncSection()
             }

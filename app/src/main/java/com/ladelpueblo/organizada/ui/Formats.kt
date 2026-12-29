@@ -33,6 +33,8 @@ fun formatAmount(movement: Movement): String {
     return sign + formatMoney(movement.cents, movement.currency)
 }
 
+fun formatDate(date: LocalDate): String = date.format(DATE)
+
 /** As in `enero`. */
 fun monthName(month: YearMonth): String = month.format(MONTH_NAME)
 
@@ -43,5 +45,5 @@ fun formatMonth(month: YearMonth): String = month.format(MONTH).replaceFirstChar
 fun dateText(date: LocalDate, today: LocalDate): String = when (date) {
     today -> stringResource(R.string.today)
     today.minusDays(1) -> stringResource(R.string.yesterday)
-    else -> date.format(DATE)
+    else -> formatDate(date)
 }

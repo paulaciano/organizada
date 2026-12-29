@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -35,11 +36,15 @@ fun ReviewContent(
     modifier: Modifier,
     onEdit: (Movement) -> Unit,
     onOpenSpreadsheet: () -> Unit,
+    onImport: () -> Unit,
     syncSection: @Composable () -> Unit,
 ) = LazyColumn(modifier.fillMaxSize(), listState) {
     item(key = "header") {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
             syncSection()
+            OutlinedButton(onClick = onImport, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.import_statement))
+            }
             if (movements?.isEmpty() == true && invalidRows.isEmpty()) {
                 Text(stringResource(R.string.review_empty), Modifier.padding(vertical = 16.dp))
             }

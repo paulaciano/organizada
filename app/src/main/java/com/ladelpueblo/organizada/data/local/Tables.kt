@@ -1,15 +1,16 @@
 package com.ladelpueblo.organizada.data.local
 
+import androidx.room3.ColumnTypeConverter
 import androidx.room3.Embedded
 import androidx.room3.Entity
 import androidx.room3.Index
 import androidx.room3.PrimaryKey
-import androidx.room3.ColumnTypeConverter
 import com.ladelpueblo.organizada.domain.Budget
 import com.ladelpueblo.organizada.domain.Category
 import com.ladelpueblo.organizada.domain.Movement
 import com.ladelpueblo.organizada.domain.PaymentMethod
 import com.ladelpueblo.organizada.domain.Rule
+import com.ladelpueblo.organizada.domain.statement.ImportedStatement
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.YearMonth
@@ -22,22 +23,25 @@ data class MovementRow(@Embedded val movement: Movement)
 @Entity(tableName = "rules")
 data class RuleRow(@Embedded val rule: Rule, @PrimaryKey val key: String = rule.key)
 
+@Entity(tableName = "statements", primaryKeys = ["id"])
+data class StatementRow(@Embedded val statement: ImportedStatement)
+
 /** Only the ones typed by the user; the rest are calculated (B2). */
 @Entity(tableName = "budgets")
 data class TypedBudgetRow(@Embedded val budget: Budget, @PrimaryKey val key: String = budget.key)
 
-enum class ChangeTarget { MOVEMENT, RULE, BUDGET }
+enum class ChangeTarget { MOVEMENT, RULE, BUDGET, STATEMENT }
 
 enum class ChangeKind { SAVE, DELETE }
 
 /**
- * A movement, rule or Budget that is out of date in the spreadsheet. There is at most one for each: a newer change replaces
+ * A movement, rule, Budget or statement that is out of date in the spreadsheet. There is at most one for each: a newer change replaces
  * the waiting one and gets a new [sequence], so finishing the upload of the old one never discards it.
  */
 @Entity(tableName = "pending_changes", indices = [Index("target", "key", unique = true)])
 data class PendingChange(
     val target: ChangeTarget,
-    /** The movement's ID, or the key of the rule or Budget. */
+    /** The ID of the movement or statement, or the key of the rule or Budget. */
     val key: String,
     val kind: ChangeKind,
     @PrimaryKey(autoGenerate = true) val sequence: Long = 0,

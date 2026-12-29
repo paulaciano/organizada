@@ -28,6 +28,7 @@ android {
             optimization {
                 enable = true
             }
+            proguardFile("proguard-rules.pro")
         }
     }
     // The screen tests need the texts of the app.

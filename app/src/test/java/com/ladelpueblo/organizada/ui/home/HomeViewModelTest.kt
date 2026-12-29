@@ -120,7 +120,7 @@ class HomeViewModelTest {
         save(december("b"))
         database.session().save(Session("persona@example.com", "planilla"))
         val categories = listOf(CategoryRow(pets, 0), CategoryRow(byHand, 1, hasBudgetRow = false))
-        val content = SheetContent(emptyList(), setOf("b"), emptyList(), emptyList(), emptySet(), categories, emptyList())
+        val content = SheetContent(emptyList(), setOf("b"), emptyList(), emptyList(), emptySet(), emptyList(), categories, emptyList())
         database.sync().merge("planilla", emptyList(), content)
         val viewModel = viewModel()
         val month = viewModel.monthWhen { it.budget == 520_000L }

@@ -15,6 +15,7 @@ import com.ladelpueblo.organizada.domain.RuleBook
 import com.ladelpueblo.organizada.domain.cash
 import com.ladelpueblo.organizada.domain.defaultClass
 import com.ladelpueblo.organizada.domain.normalize
+import com.ladelpueblo.organizada.domain.statement.DIFFERENCE_MERCHANT
 import java.io.Serializable
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -242,7 +243,10 @@ class Entry(val form: EntryForm, val catalog: Catalog, val today: LocalDate, val
             movementClass
         }
 
-    val offer: RememberOffer? = category?.let {
+    /** It says nothing about a merchant (S4). */
+    private val isDifference = isStatementLine && original?.merchant == DIFFERENCE_MERCHANT
+
+    val offer: RememberOffer? = category?.takeIf { !isDifference }?.let {
         catalog.rules.offerToRemember(
             detailToRemember, merchantToRemember, it, classToRemember, checked = original == null || completesALine,
         )

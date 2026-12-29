@@ -11,6 +11,7 @@ import com.ladelpueblo.organizada.domain.Origin
 import com.ladelpueblo.organizada.domain.Rule
 import com.ladelpueblo.organizada.domain.defaultCategories
 import com.ladelpueblo.organizada.domain.defaultPaymentMethods
+import com.ladelpueblo.organizada.domain.statement.DIFFERENCE_MERCHANT
 import com.ladelpueblo.organizada.movement
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -411,6 +412,10 @@ class EntryFormTest {
         val entry = completing(line, "Regalos") { it.withDetail("Cuaderno").withCategory("Regalos") }
         assertEquals("libreria sur", entry.offer?.text)
     }
+
+    @Test
+    fun S4_differenceWithTheStatement_isNeverRemembered() =
+        assertNull(completing(line("a", DIFFERENCE_MERCHANT), "Regalos").offer)
 
     @Test
     fun R7_correctingALineAlreadyCategorized_doesNotTickTheBox() {

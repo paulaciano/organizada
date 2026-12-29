@@ -1,6 +1,8 @@
 package com.ladelpueblo.organizada.data.local
 
 import android.content.Context
+import androidx.room3.AutoMigration
+import androidx.room3.ColumnTypeConverters
 import androidx.room3.Dao
 import androidx.room3.Database
 import androidx.room3.Insert
@@ -9,13 +11,14 @@ import androidx.room3.Query
 import androidx.room3.Room
 import androidx.room3.RoomDatabase
 import androidx.room3.Transaction
-import androidx.room3.ColumnTypeConverters
 import androidx.room3.Upsert
 import androidx.sqlite.driver.AndroidSQLiteDriver
 import com.ladelpueblo.organizada.domain.Budget
 import com.ladelpueblo.organizada.domain.Movement
 import com.ladelpueblo.organizada.domain.Rule
 import com.ladelpueblo.organizada.domain.budgetKey
+import com.ladelpueblo.organizada.domain.statement.ImportedStatement
+import com.ladelpueblo.organizada.domain.statement.StatementImport
 import java.time.LocalDate
 import java.time.YearMonth
 import kotlinx.coroutines.flow.Flow
@@ -24,6 +27,7 @@ import kotlinx.coroutines.flow.Flow
     entities = [
         MovementRow::class,
         RuleRow::class,
+        StatementRow::class,
         TypedBudgetRow::class,
         PendingChange::class,
         Session::class,
@@ -31,7 +35,8 @@ import kotlinx.coroutines.flow.Flow
         PaymentMethodRow::class,
         SyncStatus::class,
     ],
-    version = 5,
+    version = 6,
+    autoMigrations = [AutoMigration(from = 5, to = 6)],
 )
 @ColumnTypeConverters(DateConverters::class)
 abstract class LocalDatabase : RoomDatabase() {
@@ -67,8 +72,8 @@ abstract class MovementDao {
     @Query("SELECT * FROM pending_changes ORDER BY sequence")
     abstract suspend fun pendingChanges(): List<PendingChange>
 
-    /** Rules are not counted: they always change together with a movement. */
-    @Query("SELECT COUNT(*) FROM pending_changes WHERE target != 'RULE'")
+    /** Rules and statements are not counted: they change together with movements. */
+    @Query("SELECT COUNT(*) FROM pending_changes WHERE target NOT IN ('RULE', 'STATEMENT')")
     abstract fun pendingCount(): Flow<Int>
 
     @Query("SELECT * FROM movements WHERE id = :id")
@@ -94,10 +99,34 @@ abstract class MovementDao {
     open suspend fun save(row: MovementRow, rules: List<RuleRow>, others: Map<Movement, Movement> = emptyMap()) {
         save(row)
         others.forEach { (before, after) -> if (byId(before.id)?.movement == before) save(MovementRow(after)) }
-        rules.forEach {
-            upsert(it)
-            enqueue(PendingChange(ChangeTarget.RULE, it.key, ChangeKind.SAVE))
-        }
+        rules.forEach { save(it) }
+    }
+
+    @Query("SELECT * FROM statements")
+    abstract fun statements(): Flow<List<StatementRow>>
+
+    @Query("SELECT * FROM statements WHERE id = :id")
+    abstract suspend fun statementById(id: String): StatementRow?
+
+    @Query("SELECT * FROM movements WHERE statementId = :id")
+    protected abstract suspend fun ofStatement(id: String): List<MovementRow>
+
+    /** @throws IllegalStateException if a sync has just changed the movements that [import] was based on. */
+    @Transaction
+    open suspend fun save(import: StatementImport, rules: List<RuleRow>) {
+        check(ofStatement(import.id).map { it.movement }.toSet() == import.previous.toSet())
+        check(import.replaced.all { byId(it.id)?.movement == it })
+        import.deletedIds.forEach { delete(it) }
+        import.changed.forEach { save(MovementRow(it)) }
+        rules.forEach { save(it) }
+        upsert(StatementRow(import.record))
+        enqueue(PendingChange(ChangeTarget.STATEMENT, import.id, ChangeKind.SAVE))
+    }
+
+    @Transaction
+    protected open suspend fun save(rule: RuleRow) {
+        upsert(rule)
+        enqueue(PendingChange(ChangeTarget.RULE, rule.key, ChangeKind.SAVE))
     }
 
     @Transaction
@@ -111,6 +140,9 @@ abstract class MovementDao {
 
     @Upsert
     protected abstract suspend fun upsert(rule: RuleRow)
+
+    @Upsert
+    protected abstract suspend fun upsert(statement: StatementRow)
 
     @Query("DELETE FROM movements WHERE id = :id")
     protected abstract suspend fun remove(id: String)
@@ -164,6 +196,7 @@ abstract class SessionDao {
     open suspend fun deleteEverything() {
         deleteMovements()
         deleteRules()
+        deleteStatements()
         deleteBudgets()
         deletePendingChanges()
         deleteCategories()
@@ -177,6 +210,9 @@ abstract class SessionDao {
 
     @Query("DELETE FROM rules")
     protected abstract suspend fun deleteRules()
+
+    @Query("DELETE FROM statements")
+    protected abstract suspend fun deleteStatements()
 
     @Query("DELETE FROM budgets")
     protected abstract suspend fun deleteBudgets()
@@ -206,6 +242,7 @@ class SheetContent(
     val budgets: List<Budget>,
     /** Like [invalidIds], by key. */
     val invalidBudgets: Set<String>,
+    val statements: List<ImportedStatement>,
     val categories: List<CategoryRow>,
     val paymentMethods: List<PaymentMethodRow>,
 )
@@ -246,6 +283,10 @@ abstract class SyncDao {
         val budgets = content.budgets.map { TypedBudgetRow(it) }.filter { it.key !in newerBudgets }
         (budgetKeys() - budgets.map { it.key }.toSet() - content.invalidBudgets - newerBudgets).forEach { removeBudget(it) }
         upsertBudgets(budgets)
+        val newerStatements = uploaded.keys(ChangeTarget.STATEMENT) + pendingKeys(ChangeTarget.STATEMENT)
+        val statements = content.statements.filter { it.id !in newerStatements }
+        (statementIds() - statements.map { it.id }.toSet() - newerStatements).forEach { removeStatement(it) }
+        upsertStatements(statements.map(::StatementRow))
         clearCategories()
         insertCategories(content.categories)
         clearPaymentMethods()
@@ -260,6 +301,9 @@ abstract class SyncDao {
 
     @Query("SELECT `key` FROM rules")
     protected abstract suspend fun ruleKeys(): List<String>
+
+    @Query("SELECT id FROM statements")
+    protected abstract suspend fun statementIds(): List<String>
 
     @Query("SELECT `key` FROM budgets")
     protected abstract suspend fun budgetKeys(): List<String>
@@ -278,6 +322,12 @@ abstract class SyncDao {
 
     @Query("DELETE FROM budgets WHERE `key` = :key")
     protected abstract suspend fun removeBudget(key: String)
+
+    @Query("DELETE FROM statements WHERE id = :id")
+    protected abstract suspend fun removeStatement(id: String)
+
+    @Upsert
+    protected abstract suspend fun upsertStatements(rows: List<StatementRow>)
 
     @Upsert
     protected abstract suspend fun upsertBudgets(rows: List<TypedBudgetRow>)

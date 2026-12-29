@@ -28,6 +28,7 @@ import com.ladelpueblo.organizada.data.spreadsheet.paymentMethodsTab
 import com.ladelpueblo.organizada.data.spreadsheet.rulesTab
 import com.ladelpueblo.organizada.data.spreadsheet.serialDate
 import com.ladelpueblo.organizada.data.spreadsheet.sheetTab
+import com.ladelpueblo.organizada.data.spreadsheet.statementsTab
 import com.ladelpueblo.organizada.data.spreadsheet.toCells
 import com.ladelpueblo.organizada.domain.Budget
 import com.ladelpueblo.organizada.domain.Currency
@@ -36,9 +37,16 @@ import com.ladelpueblo.organizada.domain.MovementStatus
 import com.ladelpueblo.organizada.domain.MovementType
 import com.ladelpueblo.organizada.domain.Origin
 import com.ladelpueblo.organizada.domain.Rule
+import com.ladelpueblo.organizada.domain.StatementFormat
 import com.ladelpueblo.organizada.domain.budgetKey
 import com.ladelpueblo.organizada.domain.defaultCategories
 import com.ladelpueblo.organizada.domain.defaultPaymentMethods
+import com.ladelpueblo.organizada.domain.statement.ImportContext
+import com.ladelpueblo.organizada.domain.statement.ImportedStatement
+import com.ladelpueblo.organizada.domain.statement.Statement
+import com.ladelpueblo.organizada.domain.statement.StatementImport
+import com.ladelpueblo.organizada.domain.statement.StatementLine
+import com.ladelpueblo.organizada.domain.statement.StatementSection
 import com.ladelpueblo.organizada.movement
 import com.ladelpueblo.organizada.with
 import java.io.IOException
@@ -568,6 +576,47 @@ class SynchronizerTest {
         assertEquals(100_000L, budget("Auto", JANUARY))
     }
 
+    private val visa = ImportedStatement(
+        "Visa 2026-12-30", "Visa", LocalDate.of(2026, 12, 30), LocalDate.of(2027, 1, 8), LocalDate.of(2027, 1, 28), null,
+        centsArs = 15_100_050, centsUsd = 1_000, lineCount = 1, importedAt = NOW, fileName = "=resumen.pdf",
+    )
+
+    private suspend fun statements() = database.movements().statements().first().map { it.statement }
+
+    @Test
+    fun Y2_importedStatement_isUploadedOnceWithItsMovements() = test {
+        val line = StatementLine(StatementSection.PURCHASES, LocalDate.of(2026, 12, 5), "Librería Sur", 100, Currency.ARS)
+        val statement = Statement(
+            StatementFormat.BBVA, "Visa", visa.closing, visa.due, null, null, emptyMap(), mapOf(Currency.ARS to 100L), listOf(line),
+        )
+        val import = StatementImport(statement, "Visa", "resumen.pdf", ImportContext(), emptyMap(), NOW) { "linea" }
+        database.movements().save(import, emptyList())
+        assertEquals("only movements are counted", 1, database.movements().pendingCount().first())
+        sync()
+        sync()
+        assertEquals(listOf("linea"), sheets.ids())
+        assertEquals(listOf<Any?>("Visa 2026-12-30", "Visa", 1.0), sheets.statements.single().let { listOf(it["ID"], it["Tarjeta"], it["Total ARS"]) })
+        assertEquals(listOf(import.record), statements())
+        assertEquals(emptyList<Any>(), database.movements().pendingChanges())
+    }
+
+    @Test
+    fun Y7_statementsOfTheSpreadsheet_areReadAndForgottenIfDeleted() = test {
+        sheets.statements += visa.toCells().toMutableMap()
+        sync()
+        assertEquals(listOf(visa), statements())
+        sheets.statements.clear()
+        sync()
+        assertEquals(emptyList<Any>(), statements())
+    }
+
+    @Test
+    fun Y6_statementWithoutItsClosing_isReported() = test {
+        sheets.statements += visa.toCells().toMutableMap().apply { this["Cierre"] = null }
+        sync()
+        assertEquals(listOf("Resúmenes, fila 2: falta Cierre"), status()?.invalidRowList)
+    }
+
     @Test
     fun Y3_budgetTabThatChangesBetweenReadingAndWriting_isReadAgain() = test {
         sync()
@@ -657,6 +706,8 @@ private class FakeSheets : SheetTables {
     var exists = true
     var acceptedToken: String? = null
     private val ruleHeader = rulesTab.columns.map { it.name }
+    val statements = mutableListOf<MutableMap<String, Any?>>()
+    private val statementHeader = statementsTab.columns.map { it.name }
     var writes = 0
     var afterWrite: suspend () -> Unit = {}
     var budget = budgetTab(defaultCategories, JANUARY).asRead()
@@ -687,6 +738,8 @@ private class FakeSheets : SheetTables {
             when (tab.name) {
                 "Movimientos" -> sheetTab(tab, index, values)
                 "Reglas" -> sheetTab(tab, index, listOf(ruleHeader) + rules.map { row -> ruleHeader.map(row::get) })
+                "Resúmenes" ->
+                    sheetTab(tab, index, listOf(statementHeader) + statements.map { row -> statementHeader.map(row::get) })
                 "Categorías" -> sheetTab(tab, index, initialValues(categoriesTab(defaultCategories)))
                 else -> sheetTab(tab, index, initialValues(paymentMethodsTab(defaultPaymentMethods)))
             }
@@ -702,7 +755,14 @@ private class FakeSheets : SheetTables {
         if (!budget.addsMonths) {
             budget.cells.forEach { (at, value) -> this.budget = this.budget.with(at.row, at.column, value.asRead()) }
         }
-        changes.forEach { apply(if (it.tab.name == "Reglas") rules else movements, it.rows) }
+        changes.forEach {
+            val target = when (it.tab.name) {
+                "Reglas" -> rules
+                "Resúmenes" -> statements
+                else -> movements
+            }
+            apply(target, it.rows)
+        }
         afterWrite()
     }
 

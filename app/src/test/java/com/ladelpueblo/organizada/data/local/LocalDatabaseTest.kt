@@ -5,6 +5,10 @@ import com.ladelpueblo.organizada.domain.Budget
 import com.ladelpueblo.organizada.domain.Currency
 import com.ladelpueblo.organizada.domain.Origin
 import com.ladelpueblo.organizada.domain.Rule
+import com.ladelpueblo.organizada.domain.StatementFormat
+import com.ladelpueblo.organizada.domain.statement.ImportContext
+import com.ladelpueblo.organizada.domain.statement.Statement
+import com.ladelpueblo.organizada.domain.statement.StatementImport
 import com.ladelpueblo.organizada.movement
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -83,12 +87,21 @@ class LocalDatabaseTest {
         database.session().save(Session("persona@example.com", "planilla"))
         movements.save(MovementRow(movement("a")), listOf(RuleRow(Rule("comida mascotas", "Mascotas", null))))
         database.budgets().save(Budget(YearMonth.of(2027, 1), "Auto", 100))
+        movements.save(emptyImport(), emptyList())
+        assertEquals(1, movements.statements().first().size)
         database.session().deleteEverything()
         assertNull(database.session().current())
         assertEquals(emptyList<Any>(), all())
         assertEquals(emptyList<Any>(), movements.rules().first())
+        assertEquals(emptyList<Any>(), movements.statements().first())
         assertEquals(emptyList<Any>(), database.budgets().typed().first())
         assertEquals(emptyList<Any>(), pending())
+    }
+
+    private fun emptyImport(): StatementImport {
+        val day = LocalDate.of(2027, 1, 5)
+        val statement = Statement(StatementFormat.BBVA, "Visa", day, day, null, null, emptyMap(), emptyMap(), emptyList())
+        return StatementImport(statement, "Visa", "", ImportContext(), emptyMap(), day.atStartOfDay()) { "id" }
     }
 
     private suspend fun all() = movements.all().first().map { it.movement }

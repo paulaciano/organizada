@@ -71,7 +71,7 @@ Defaults:
 | Tarjeta de Mercado Pago | Crédito | Mercado Pago |
 
 ### Resúmenes
-One row per imported statement. Key: `ID` (card + closing date, S1).
+One row per imported statement. Key: `ID` (card + closing date, S1), for example `Visa 2026-12-30`.
 Columns: ID · Tarjeta · Cierre · Vencimiento · Próximo cierre · Próximo vencimiento · Total ARS · Total USD · Cantidad de movimientos · Importado el · Nombre del archivo.
 
 ### Presupuesto (for reading)

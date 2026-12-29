@@ -67,10 +67,10 @@ data class EntryForm(
     )
 
     fun withDetail(text: String) =
-        copy(detail = clean(text), detailFromRule = false, chosenDetail = null, remember = null)
+        copy(detail = cleanText(text), detailFromRule = false, chosenDetail = null, remember = null)
 
     fun withMerchant(text: String) = copy(
-        merchant = clean(text),
+        merchant = cleanText(text),
         detail = typedDetail,
         detailFromRule = false,
         remember = null,
@@ -97,9 +97,9 @@ data class EntryForm(
 
     /** For "Guardar y otro": usually several of the same day. */
     fun next() = EntryForm(type = type, date = date)
-
-    private fun clean(text: String) = text.replace('\n', ' ').take(MAX_TEXT)
 }
+
+fun cleanText(text: String) = text.replace('\n', ' ').take(MAX_TEXT)
 
 /**
  * A movement as it was saved: everything counts as chosen, so no rule changes it on its own.
@@ -268,6 +268,9 @@ class Entry(val form: EntryForm, val catalog: Catalog, val today: LocalDate, val
 
     /** M14 */
     val canSave: Boolean = form.amount.cents != 0L && category != null && paymentMethod != null
+
+    /** M13 */
+    val canSplit: Boolean = original != null && form.amount.cents != 0L && paymentMethod != null
 
     /** M17. An old movement does not ask again each time it is corrected. */
     val hasUnlikelyDate: Boolean =

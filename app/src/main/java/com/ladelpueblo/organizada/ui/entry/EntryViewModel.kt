@@ -52,6 +52,10 @@ class EntryViewModel(
     var isOpen by mutableStateOf(false)
         private set
 
+    /** The parts, while splitting the movement being corrected (M13). */
+    var split by mutableStateOf<SplitForm?>(null)
+        private set
+
     private var original by mutableStateOf<Movement?>(null)
 
     /** Until the screen handles it. */
@@ -64,10 +68,11 @@ class EntryViewModel(
         savedState.get<Bundle>(DRAFT)?.getByteArray(DRAFT)?.let(Draft::from)?.let {
             original = it.original
             form = it.form
+            split = it.split
             isOpen = true
         }
         savedState.setSavedStateProvider(DRAFT) {
-            Bundle().apply { if (isOpen) putByteArray(DRAFT, Draft(form, original).toBytes()) }
+            Bundle().apply { if (isOpen) putByteArray(DRAFT, Draft(form, original, split).toBytes()) }
         }
     }
 
@@ -92,6 +97,7 @@ class EntryViewModel(
     fun open(movement: Movement? = null) {
         original = movement
         form = movement?.toForm() ?: EntryForm()
+        split = null
         result = null
         isOpen = true
     }
@@ -102,6 +108,11 @@ class EntryViewModel(
 
     fun change(form: EntryForm) {
         if (!saving) this.form = form
+    }
+
+    /** Null goes back to the correction, as it was left. */
+    fun changeSplit(split: SplitForm?) {
+        if (!saving) this.split = split
     }
 
     fun resultHandled() {
@@ -126,6 +137,16 @@ class EntryViewModel(
             } else {
                 close()
             }
+        }
+    }
+
+    /** No rule is used, created or changed: the parts say nothing about the merchant as a whole (M12). */
+    fun save(split: Split) {
+        if (!split.canSave) return
+        write {
+            val parts = split.toMovements({ UUID.randomUUID().toString() }, now())
+            database.movements().save(parts.map(::MovementRow))
+            close()
         }
     }
 

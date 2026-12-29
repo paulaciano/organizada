@@ -154,6 +154,24 @@ class EntryViewModelTest {
     }
 
     @Test
+    fun M12_M13_splitting_savesThePartsAndTouchesNoRule() = test { viewModel ->
+        val whole = movement("a").copy(merchant = "Super Centro", category = "Supermercado")
+        database.movements().save(MovementRow(whole))
+        viewModel.open(whole)
+        val entry = viewModel.entry(viewModel.catalog.filterNotNull().first())
+        val parts = listOf(SplitPart("Supermercado", Amount("5000")), SplitPart("Regalos", Amount("200")))
+        viewModel.changeSplit(SplitForm(parts))
+        viewModel.save(Split(checkNotNull(viewModel.split), entry))
+        viewModel.awaitResult()
+        assertFalse(viewModel.isOpen)
+        assertEquals(setOf("Supermercado" to 500_000L, "Regalos" to 20_000L), movements().map { it.category to it.cents }.toSet())
+        assertEquals(500_000L, movements().single { it.id == "a" }.cents)
+        assertEquals(listOf(market), rules())
+        assertEquals(2, database.movements().pendingCount().first())
+        assertEquals(1, syncs)
+    }
+
+    @Test
     fun M11_deleting_leavesTheDeletionWaiting() = test { viewModel ->
         database.movements().save(MovementRow(movement("a")))
         viewModel.open(movement("a"))
@@ -171,11 +189,13 @@ class EntryViewModelTest {
         val closed = viewModel(state)
         closed.open(movement("a"))
         closed.change(closed.form.copy(amount = Amount("52", negative = true)).withDetail("Otra cosa"))
+        closed.changeSplit(SplitForm(listOf(SplitPart("Mascotas", Amount("50")), SplitPart())))
 
         val saved = state.savedStateProvider().saveState()
         val reopened = viewModel(SavedStateHandle.createHandle(saved, null))
         assertTrue(reopened.isOpen)
         assertEquals(closed.form, reopened.form)
+        assertEquals(closed.split, reopened.split)
         assertEquals(movement("a"), reopened.entry(reopened.catalog.filterNotNull().first()).original)
 
         closed.close()

@@ -31,11 +31,6 @@ fun SyncMessages(sync: SyncState) {
         sync.pending > 0 -> QuietText(pluralStringResource(R.plurals.sync_pending, sync.pending, sync.pending))
         status != null && status.problem == null -> QuietText(stringResource(R.string.sync_done))
     }
-    if (status != null && status.invalidRows > 0) {
-        ProblemText(
-            pluralStringResource(R.plurals.sync_invalid_rows, status.invalidRows, status.invalidRows, status.detail.orEmpty()),
-        )
-    }
 }
 
 @Composable

@@ -10,6 +10,8 @@ import com.ladelpueblo.organizada.data.local.Session
 import com.ladelpueblo.organizada.data.local.SheetContent
 import com.ladelpueblo.organizada.data.local.openLocalDatabase
 import com.ladelpueblo.organizada.domain.MovementClass
+import com.ladelpueblo.organizada.domain.MovementStatus
+import com.ladelpueblo.organizada.domain.Origin
 import com.ladelpueblo.organizada.domain.Rule
 import com.ladelpueblo.organizada.domain.defaultCategories
 import com.ladelpueblo.organizada.domain.defaultPaymentMethods
@@ -121,6 +123,34 @@ class EntryViewModelTest {
         assertEquals(listOf(movement("a").copy(cents = 5_200_000, modified = now)), movements())
         assertEquals(1, database.movements().pendingCount().first())
         assertEquals(1, syncs)
+    }
+
+    @Test
+    fun V3_completingALine_savesTheOthersAndTheRule() = test { viewModel ->
+        val lines = listOf("a", "b").map {
+            movement(it).copy(
+                category = null, detail = "", merchant = "Librería Sur", origin = Origin.STATEMENT,
+                status = MovementStatus.TO_REVIEW, paymentMethod = "Visa",
+            )
+        }
+        lines.forEach { database.movements().save(MovementRow(it)) }
+        viewModel.catalog.first { it?.uncategorized?.size == 2 }
+        viewModel.open(lines[0])
+        viewModel.fill(viewModel.form.withCategory("Regalos"), addAnother = false)
+        val expected = lines.map { it.copy(category = "Regalos", status = MovementStatus.OK, modified = now) }
+        assertEquals(expected.toSet(), movements().toSet())
+        assertTrue(Rule("libreria sur", "Regalos", MovementClass.VARIABLE) in rules())
+        assertEquals(2, database.movements().pendingCount().first())
+    }
+
+    @Test
+    fun V3_movementThatASyncJustChanged_isLeftAsItCame() = runBlocking<Unit> {
+        val shown = movement("b").copy(category = null)
+        val corrected = shown.copy(category = "Salidas")
+        database.movements().save(MovementRow(corrected))
+        val completed = shown.copy(category = "Regalos")
+        database.movements().save(MovementRow(movement("a")), emptyList(), mapOf(shown to completed))
+        assertEquals(corrected, database.movements().byId("b")?.movement)
     }
 
     @Test

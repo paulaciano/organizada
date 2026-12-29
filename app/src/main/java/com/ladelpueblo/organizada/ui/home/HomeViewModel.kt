@@ -14,6 +14,7 @@ import com.ladelpueblo.organizada.domain.Budget
 import com.ladelpueblo.organizada.domain.MonthSummary
 import com.ladelpueblo.organizada.domain.Movement
 import com.ladelpueblo.organizada.domain.MovementFilter
+import com.ladelpueblo.organizada.domain.MovementStatus
 import com.ladelpueblo.organizada.domain.SearchableMovement
 import com.ladelpueblo.organizada.domain.Total
 import com.ladelpueblo.organizada.domain.monthSummary
@@ -39,7 +40,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class HomeTab { MOVEMENTS, MONTH }
+enum class HomeTab { MOVEMENTS, MONTH, REVIEW }
 
 /** What the user chose to see. */
 data class Selection(
@@ -114,6 +115,13 @@ class HomeViewModel(
             ),
             categories.filter { it.hasBudgetRow }.map { it.category.name }.toSet(),
         )
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** The movements to review, whatever their month, by day (V1). Null while loading. */
+    val toReview: StateFlow<List<Pair<LocalDate, List<Movement>>>?> = database.movements().all().map { rows ->
+        rows.map { it.movement }.filter { it.status == MovementStatus.TO_REVIEW }.groupBy { it.date }.toList()
     }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)

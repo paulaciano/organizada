@@ -59,6 +59,10 @@ abstract class MovementDao {
     @Query("SELECT * FROM movements WHERE date >= :from ORDER BY created DESC")
     abstract fun since(from: LocalDate): Flow<List<MovementRow>>
 
+    /** The ones to review with no category (V3). */
+    @Query("SELECT * FROM movements WHERE status = 'TO_REVIEW' AND category IS NULL")
+    abstract fun uncategorized(): Flow<List<MovementRow>>
+
     /** In the order they have to be uploaded (Y2). */
     @Query("SELECT * FROM pending_changes ORDER BY sequence")
     abstract suspend fun pendingChanges(): List<PendingChange>
@@ -82,10 +86,14 @@ abstract class MovementDao {
         enqueue(PendingChange(ChangeTarget.MOVEMENT, row.movement.id, ChangeKind.SAVE))
     }
 
-    /** With the rules that the movement used, created or changed. */
+    /**
+     * With the rules that the movement used, created or changed, and the [others] that change with it.
+     * Those stay as they are if a sync has just brought another version from the spreadsheet.
+     */
     @Transaction
-    open suspend fun save(row: MovementRow, rules: List<RuleRow>) {
+    open suspend fun save(row: MovementRow, rules: List<RuleRow>, others: Map<Movement, Movement> = emptyMap()) {
         save(row)
+        others.forEach { (before, after) -> if (byId(before.id)?.movement == before) save(MovementRow(after)) }
         rules.forEach {
             upsert(it)
             enqueue(PendingChange(ChangeTarget.RULE, it.key, ChangeKind.SAVE))

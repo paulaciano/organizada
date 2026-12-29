@@ -53,7 +53,10 @@ class MainActivity : ComponentActivity() {
                 val list by home.list.collectAsState()
                 val selection by home.selection.collectAsState()
                 val month by home.month.collectAsState()
-                val lists = HomeLists(rememberLazyListState(), rememberLazyListState(), rememberLazyListState())
+                val toReview by home.toReview.collectAsState()
+                val lists = HomeLists(
+                    rememberLazyListState(), rememberLazyListState(), rememberLazyListState(), rememberLazyListState(),
+                )
                 val account = state
                 val loaded = catalog
                 val openCategory = selection.openCategory
@@ -88,6 +91,7 @@ class MainActivity : ComponentActivity() {
                         list = list,
                         selection = selection,
                         month = month,
+                        toReview = toReview,
                         today = today,
                         lists = lists,
                         onSelect = home::select,

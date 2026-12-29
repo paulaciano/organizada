@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -18,6 +19,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SecondaryTabRow
@@ -46,6 +48,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.ladelpueblo.organizada.R
 import com.ladelpueblo.organizada.domain.Movement
 import com.ladelpueblo.organizada.domain.MovementType
@@ -62,8 +65,15 @@ import com.ladelpueblo.organizada.ui.tryToOpen
 import java.time.LocalDate
 import java.time.YearMonth
 
+private val MIN_TAB_TEXT = 8.sp
+
 /** Kept while correcting a movement, to come back to the same place. */
-class HomeLists(val movements: LazyListState, val month: LazyListState, val category: LazyListState)
+class HomeLists(
+    val movements: LazyListState,
+    val month: LazyListState,
+    val category: LazyListState,
+    val review: LazyListState,
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -74,6 +84,8 @@ fun HomeScreen(
     list: MovementList?,
     selection: Selection,
     month: MonthView?,
+    /** Null while loading. */
+    toReview: List<Pair<LocalDate, List<Movement>>>?,
     today: LocalDate,
     lists: HomeLists,
     onSelect: ((Selection) -> Selection) -> Unit,
@@ -102,6 +114,8 @@ fun HomeScreen(
         }
         SyncActions(sync, onSignIn, onSync, onStartOver)
     }
+    val openSpreadsheet = { linkFailed = !browser.tryToOpen(account.spreadsheet.url) }
+    val invalidRows = sync.status?.invalidRowList.orEmpty()
     val isMovements = selection.tab == HomeTab.MOVEMENTS
     val isSearching = isMovements && selection.isSearching
     BackHandler(enabled = selection.isSearching || selection.isFiltering || !isMovements) {
@@ -137,7 +151,7 @@ fun HomeScreen(
                         HomeMenu(
                             email = account.email,
                             pending = sync.pending,
-                            onOpenSpreadsheet = { linkFailed = !browser.tryToOpen(account.spreadsheet.url) },
+                            onOpenSpreadsheet = openSpreadsheet,
                             onSync = onSync,
                             onSignOut = onSignOut,
                         )
@@ -149,8 +163,8 @@ fun HomeScreen(
             // The keyboard needs the room.
             if (!isSearching) {
                 Column {
-                    AddButton(onAdd)
-                    Tabs(selection.tab) { tab -> onSelect { it.copy(tab = tab) } }
+                    if (selection.tab != HomeTab.REVIEW) AddButton(onAdd)
+                    Tabs(selection.tab, toReview.orEmpty().sumOf { it.second.size } + invalidRows.size) { tab -> onSelect { it.copy(tab = tab) } }
                 }
             }
         },
@@ -167,7 +181,12 @@ fun HomeScreen(
                 },
             ) {
                 // What works well is told in the other tab.
-                if (sync.status != null && (sync.status.problem != null || sync.status.invalidRows > 0)) syncSection()
+                if (sync.status?.problem != null) syncSection()
+            }
+            HomeTab.REVIEW -> ReviewContent(
+                toReview, invalidRows, today, lists.review, Modifier.padding(padding), onEdit, openSpreadsheet,
+            ) {
+                if (sync.status?.problem != null || linkFailed) syncSection()
             }
         }
     }
@@ -226,7 +245,11 @@ internal fun AddButton(onClick: () -> Unit, modifier: Modifier = Modifier) = But
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Tabs(selected: HomeTab, onSelect: (HomeTab) -> Unit) = Surface(color = MaterialTheme.colorScheme.surfaceVariant) {
+private fun Tabs(
+    selected: HomeTab,
+    toReview: Int,
+    onSelect: (HomeTab) -> Unit,
+) = Surface(color = MaterialTheme.colorScheme.surfaceVariant) {
     SecondaryTabRow(
         selectedTabIndex = selected.ordinal,
         modifier = Modifier.navigationBarsPadding(),
@@ -240,7 +263,18 @@ private fun Tabs(selected: HomeTab, onSelect: (HomeTab) -> Unit) = Surface(color
                 selectedContentColor = MaterialTheme.colorScheme.primary,
                 unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 text = {
-                    Text(stringResource(if (tab == HomeTab.MOVEMENTS) R.string.tab_movements else R.string.tab_month))
+                    Text(
+                        when (tab) {
+                            HomeTab.MOVEMENTS -> stringResource(R.string.tab_movements)
+                            HomeTab.MONTH -> stringResource(R.string.tab_month)
+                            HomeTab.REVIEW ->
+                                if (toReview == 0) stringResource(R.string.tab_review)
+                                else stringResource(R.string.tab_review_count, toReview)
+                        },
+                        maxLines = 1,
+                        // With large text, a smaller word reads better than a broken one.
+                        autoSize = TextAutoSize.StepBased(MIN_TAB_TEXT, LocalTextStyle.current.fontSize),
+                    )
                 },
             )
         }

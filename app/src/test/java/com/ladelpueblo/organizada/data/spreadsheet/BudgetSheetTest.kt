@@ -82,7 +82,7 @@ class BudgetSheetTest {
     fun Y6_budgetThatIsNotANumber_isReported() {
         val plan = plan(sheet.with(auto, 3, BudgetCell("mucho", "mucho")).with(auto, 5, BudgetCell(null, "=1/0")))
         assertEquals(
-            mapOf("2027-02|Auto" to "Presupuesto, fila 6, Auto", "2027-03|Auto" to "Presupuesto, fila 6, Auto"),
+            mapOf("2027-02|Auto" to "Presupuesto, fila 6: Auto", "2027-03|Auto" to "Presupuesto, fila 6: Auto"),
             plan.invalid,
         )
         assertTrue(plan.changes.isEmpty)
@@ -145,7 +145,7 @@ class BudgetSheetTest {
     @Test
     fun categoryWithoutARow_isReportedIfItsBudgetWasChanged() {
         val plan = planBudget(sheet, columns, listOf("Auto", "Viajes"), mapOf("2027-01|Viajes" to 100L), emptyList())
-        assertEquals(mapOf("2027-01|Viajes" to "Presupuesto, Viajes"), plan.invalid)
+        assertEquals(mapOf("2027-01|Viajes" to "Presupuesto: Viajes"), plan.invalid)
         assertTrue(plan.changes.isEmpty)
     }
 }

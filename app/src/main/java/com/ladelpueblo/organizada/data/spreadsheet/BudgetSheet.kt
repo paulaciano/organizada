@@ -122,12 +122,12 @@ fun planBudget(
                 }
                 cell.hasDefaultBudget -> Unit
                 else -> cents(cell.value)?.let { typed += Budget(month, category, it) }
-                    ?: invalid.put(key, "${BudgetTab.NAME}, fila ${row + 1}, $category")
+                    ?: invalid.put(key, "${BudgetTab.NAME}, fila ${row + 1}: $category")
             }
         }
     }
     waiting.keys.filter { categoryOf(it) !in rows }
-        .forEach { invalid[it] = "${BudgetTab.NAME}, ${categoryOf(it)}" }
+        .forEach { invalid[it] = "${BudgetTab.NAME}: ${categoryOf(it)}" }
     return BudgetPlan(BudgetChanges(sheet, earlier, later, cells, rows.values.sorted()), typed, invalid)
 }
 

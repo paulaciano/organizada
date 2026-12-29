@@ -100,14 +100,17 @@ data class EntryForm(
     private fun clean(text: String) = text.replace('\n', ' ').take(MAX_TEXT)
 }
 
-/** A movement as it was saved: everything counts as chosen, so no rule changes it on its own. */
+/**
+ * A movement as it was saved: everything counts as chosen, so no rule changes it on its own.
+ * Without a category, nobody has chosen the usual class either: it will be the one of the category (M15).
+ */
 fun Movement.toForm() = EntryForm(
     type = type,
     amount = Amount.of(cents),
     detail = detail,
     merchant = merchant,
     category = category,
-    movementClass = movementClass,
+    movementClass = movementClass.takeIf { category != null || it != defaultClass(null) },
     paymentMethod = paymentMethod,
     date = date,
     currency = currency,
@@ -119,6 +122,8 @@ class Catalog(
     paymentMethods: List<PaymentMethod> = emptyList(),
     rules: List<Rule> = emptyList(),
     private val history: List<Movement> = emptyList(),
+    /** The movements to review with no category. */
+    val uncategorized: List<Movement> = emptyList(),
 ) {
     /** M10 */
     val paymentMethods = paymentMethods.filter { it.active && it.kind != PaymentKind.CREDIT }.map { it.name }
@@ -215,15 +220,47 @@ class Entry(val form: EntryForm, val catalog: Catalog, val today: LocalDate, val
     /** The rule that gave the category, to count its use (R6). */
     val usedRule: Rule? = rule?.takeIf { original == null && category != null && it.category == category }
 
-    // The merchant's usual detail is not something new, whoever wrote it (R11).
+    private val isStatementLine = original?.origin == Origin.STATEMENT
+
+    /** A statement line that nobody has categorized yet (V3). */
+    private val completesALine =
+        isStatementLine && original?.status == MovementStatus.TO_REVIEW && original.category == null
+
+    // Statement lines only have a merchant to be recognized by (R10).
+    // And a merchant's usual detail is not something new, whoever wrote it (R11).
     private val detailToRemember =
-        if (form.detail == catalog.rules.find("", form.merchant)?.usualDetail) "" else form.typedDetail
+        if (isStatementLine || form.detail == catalog.rules.find("", form.merchant)?.usualDetail) "" else form.typedDetail
+
+    // Without what the card adds to the name, as in `MERPAGO*`.
+    private val merchantToRemember = if (isStatementLine) normalize(form.merchant) else form.merchant
+
+    /** Being an installment is about one purchase, not about the merchant (S10). */
+    val classToRemember: MovementClass =
+        if (original?.installment != null && movementClass == MovementClass.INSTALLMENT) {
+            defaultClass(categories.find { it.name == category }?.group)
+        } else {
+            movementClass
+        }
 
     val offer: RememberOffer? = category?.let {
-        catalog.rules.offerToRemember(detailToRemember, form.merchant, it, movementClass, isNew = original == null)
+        catalog.rules.offerToRemember(
+            detailToRemember, merchantToRemember, it, classToRemember, checked = original == null || completesALine,
+        )
     }
 
     val remembers: Boolean = offer != null && (form.remember ?: offer.checked)
+
+    /** The other movements to review that the new rule also categorizes (V3). */
+    val alsoCompleted: List<Movement> =
+        if (completesALine && remembers && offer?.rule == null) completedBy(checkNotNull(offer)) else emptyList()
+
+    private fun completedBy(offer: RememberOffer): List<Movement> {
+        val newRule = offer.accept(checkNotNull(category), classToRemember)
+        val rules = catalog.rules + newRule
+        return catalog.uncategorized.filter {
+            it.id != original?.id && it.type == form.type && rules.find(it.detail, it.merchant) == newRule
+        }
+    }
 
     /** M14 */
     val canSave: Boolean = form.amount.cents != 0L && category != null && paymentMethod != null
@@ -236,6 +273,14 @@ class Entry(val form: EntryForm, val catalog: Catalog, val today: LocalDate, val
         TextField.DETAIL -> catalog.suggestions(field, form.typedDetail, form.type)
         TextField.MERCHANT -> catalog.suggestions(field, form.merchant, form.type)
     }
+
+    /** One of [alsoCompleted], as it will be saved. */
+    fun complete(movement: Movement, now: LocalDateTime) = movement.copy(
+        category = checkNotNull(category),
+        movementClass = if (movement.installment != null) movement.movementClass else classToRemember,
+        status = MovementStatus.OK,
+        modified = now,
+    )
 
     /** Only when [canSave]. A corrected movement keeps its own ID and everything the form does not show. */
     fun toMovement(newId: String, now: LocalDateTime) = Movement(

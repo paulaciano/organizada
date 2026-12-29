@@ -49,6 +49,8 @@ import kotlinx.coroutines.sync.withLock
 enum class SyncResult { DONE, TRY_LATER }
 
 private const val ATTEMPTS = 3
+private const val MAX_VALUE = 40
+private val LINE_BREAKS = Regex("\\s+")
 
 private val syncedTabs = listOf(movementsTab, rulesTab, categoriesTab(emptyList()), paymentMethodsTab(emptyList()))
 
@@ -138,7 +140,7 @@ class Synchronizer(
             ),
         )
         invalid += movements.invalid + rules.invalid + budget.invalid.values
-        return SyncStatus(invalidRows = invalid.size, detail = invalid.firstOrNull())
+        return SyncStatus(invalidRows = invalid.size, detail = invalid.joinToString("\n").ifEmpty { null })
     }
 
     /** Without the ones far away, which are usually a mistyped date (B1). */
@@ -239,8 +241,11 @@ class Synchronizer(
             }
         }
 
-    private fun describe(tab: SheetTab, row: SheetRow, problem: InvalidCellException) =
-        "${tab.name}, fila ${row.index + 1}, ${problem.column}"
+    private fun describe(tab: SheetTab, row: SheetRow, problem: InvalidCellException): String {
+        val value = row.text(problem.column)?.replace(LINE_BREAKS, " ")?.take(MAX_VALUE)
+        val reason = if (value == null) "falta ${problem.column}" else "${problem.column} “$value”"
+        return "${tab.name}, fila ${row.index + 1}: $reason"
+    }
 
     private suspend fun <T> withToken(session: Session, block: suspend (String) -> T): T {
         val token = token(session)
